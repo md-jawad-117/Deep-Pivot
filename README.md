@@ -9,6 +9,7 @@ Can four propellers do the job of eight? An underwater vehicle hangs motionless 
 No vertical thrusters. No sway thrusters. Four propellers, each on a nacelle that tilts, doing surge, heave, roll, pitch and yaw between them.
 
 Built around three ideas: **thrust vectoring instead of more thrusters**, so the same four props handle every axis, **buoyancy does the lifting**, so hovering is free and the collision box *is* the buoyancy model, and **every behaviour complaint diagnosed from recorded telemetry**, never from staring at the sim and guessing.
+Wait for the GIF to load
 
 ![the vehicle flying the course](results/sim.gif)
 
@@ -34,7 +35,7 @@ Needs **Ubuntu 24.04**, **ROS 2 Jazzy** and **Gazebo Harmonic**. Nothing is comp
 
 ```bash
 git clone https://github.com/md-jawad-117/Deep-Pivot.git
-cd Deep-Pivot
+cd Deep-Pivot-Sub
 
 source /opt/ros/jazzy/setup.bash
 rosdep install --from-paths src --ignore-src -y   # ros_gz_sim, ros_gz_bridge, rclpy
