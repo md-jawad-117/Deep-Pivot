@@ -1,0 +1,849 @@
+<?xml version="1.0" ?>
+<sdf version="1.9">
+  <world name="underwater_world">
+
+    <!--
+      Swimming pool, 25 m x 20 m x 5 m deep.
+      Interior spans x -5..20, y -10..10, floor top at z = -5, water at z = 0.
+      The AUV runs from (0, 0, -3) to (10, 0, -3) around a pillar at (5, 0).
+    -->
+
+    <physics name="1ms" type="ode">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+
+    <gravity>0 0 -9.8</gravity>
+
+    <plugin filename="gz-sim-physics-system"
+            name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-user-commands-system"
+            name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-scene-broadcaster-system"
+            name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-contact-system"
+            name="gz::sim::systems::Contact"/>
+    <plugin filename="gz-sim-particle-emitter-system"
+            name="gz::sim::systems::ParticleEmitter"/>
+
+    <!-- Uniform buoyancy: the whole world is treated as water. There is no
+         real free surface, the water_surface model below is visual only. -->
+    <plugin filename="gz-sim-buoyancy-system"
+            name="gz::sim::systems::Buoyancy">
+      <uniform_fluid_density>1000</uniform_fluid_density>
+    </plugin>
+
+    <!--
+      This background, NOT the water_surface plane, is what you actually see as
+      "the water". The camera lives below z = 0, so the 2 cm surface plane is
+      edge-on and mostly out of frame; changing its <transparency> does nothing
+      to the view. Lighter and less saturated here reads as clearer water.
+      The GUI uses MinimalScene's <background_color> further down, so the two
+      have to be changed together.
+    -->
+    <scene>
+      <ambient>0.38 0.47 0.53 1</ambient>
+      <background>0.64 0.77 0.82 1</background>
+      <grid>false</grid>
+    </scene>
+
+    <light type="directional" name="sun">
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 20 0 0 0</pose>
+      <diffuse>0.9 0.95 1.0 1</diffuse>
+      <specular>0.3 0.3 0.3 1</specular>
+      <direction>-0.3 0.2 -0.9</direction>
+    </light>
+
+    <!--
+      Pool shell: floor plus four walls, one static link.
+      All collision boxes, so the AUV is contained. Note the floor is a box and
+      not a <plane>: a plane geometry has an unbounded AABB and makes the ODE
+      collision space assert and abort Gazebo.
+    -->
+    <model name="pool">
+      <static>true</static>
+      <link name="link">
+
+        <!-- Floor, top surface at z = -5 -->
+        <collision name="floor_collision">
+          <pose>7.5 0 -5.1 0 0 0</pose>
+          <geometry><box><size>25.6 20.6 0.2</size></box></geometry>
+        </collision>
+        <visual name="floor_visual">
+          <pose>7.5 0 -5.1 0 0 0</pose>
+          <geometry><box><size>25.6 20.6 0.2</size></box></geometry>
+          <material>
+            <ambient>0.88 0.91 0.93 1</ambient>
+            <diffuse>0.97 0.98 1.0 1</diffuse>
+            <specular>0.3 0.3 0.3 1</specular>
+          </material>
+        </visual>
+
+        <!-- Walls, interior faces at x = -5, x = 20, y = -10, y = 10 -->
+        <collision name="wall_west_collision">
+          <pose>-5.15 0 -2.35 0 0 0</pose>
+          <geometry><box><size>0.3 20.6 5.3</size></box></geometry>
+        </collision>
+        <visual name="wall_west_visual">
+          <pose>-5.15 0 -2.35 0 0 0</pose>
+          <geometry><box><size>0.3 20.6 5.3</size></box></geometry>
+          <material>
+            <ambient>0.86 0.89 0.91 1</ambient>
+            <diffuse>0.95 0.97 0.99 1</diffuse>
+          </material>
+        </visual>
+
+        <collision name="wall_east_collision">
+          <pose>20.15 0 -2.35 0 0 0</pose>
+          <geometry><box><size>0.3 20.6 5.3</size></box></geometry>
+        </collision>
+        <visual name="wall_east_visual">
+          <pose>20.15 0 -2.35 0 0 0</pose>
+          <geometry><box><size>0.3 20.6 5.3</size></box></geometry>
+          <material>
+            <ambient>0.86 0.89 0.91 1</ambient>
+            <diffuse>0.95 0.97 0.99 1</diffuse>
+          </material>
+        </visual>
+
+        <collision name="wall_south_collision">
+          <pose>7.5 -10.15 -2.35 0 0 0</pose>
+          <geometry><box><size>25.6 0.3 5.3</size></box></geometry>
+        </collision>
+        <visual name="wall_south_visual">
+          <pose>7.5 -10.15 -2.35 0 0 0</pose>
+          <geometry><box><size>25.6 0.3 5.3</size></box></geometry>
+          <material>
+            <ambient>0.86 0.89 0.91 1</ambient>
+            <diffuse>0.95 0.97 0.99 1</diffuse>
+          </material>
+        </visual>
+
+        <collision name="wall_north_collision">
+          <pose>7.5 10.15 -2.35 0 0 0</pose>
+          <geometry><box><size>25.6 0.3 5.3</size></box></geometry>
+        </collision>
+        <visual name="wall_north_visual">
+          <pose>7.5 10.15 -2.35 0 0 0</pose>
+          <geometry><box><size>25.6 0.3 5.3</size></box></geometry>
+          <material>
+            <ambient>0.86 0.89 0.91 1</ambient>
+            <diffuse>0.95 0.97 0.99 1</diffuse>
+          </material>
+        </visual>
+
+        <!-- Waterline tile band, just inside each wall below the surface -->
+        <visual name="tile_west">
+          <pose>-4.98 0 -0.35 0 0 0</pose>
+          <geometry><box><size>0.03 20.6 0.3</size></box></geometry>
+          <material>
+            <ambient>0.05 0.22 0.45 1</ambient>
+            <diffuse>0.08 0.32 0.6 1</diffuse>
+          </material>
+        </visual>
+        <visual name="tile_east">
+          <pose>19.98 0 -0.35 0 0 0</pose>
+          <geometry><box><size>0.03 20.6 0.3</size></box></geometry>
+          <material>
+            <ambient>0.05 0.22 0.45 1</ambient>
+            <diffuse>0.08 0.32 0.6 1</diffuse>
+          </material>
+        </visual>
+        <visual name="tile_south">
+          <pose>7.5 -9.98 -0.35 0 0 0</pose>
+          <geometry><box><size>25.6 0.03 0.3</size></box></geometry>
+          <material>
+            <ambient>0.05 0.22 0.45 1</ambient>
+            <diffuse>0.08 0.32 0.6 1</diffuse>
+          </material>
+        </visual>
+        <visual name="tile_north">
+          <pose>7.5 9.98 -0.35 0 0 0</pose>
+          <geometry><box><size>25.6 0.03 0.3</size></box></geometry>
+          <material>
+            <ambient>0.05 0.22 0.45 1</ambient>
+            <diffuse>0.08 0.32 0.6 1</diffuse>
+          </material>
+        </visual>
+
+        <!--
+          Lane markings. Seven lines running the length of the pool at
+          y = -7.5 to 7.5 every 2.5 m, each with a crossbar near either end, the
+          usual pool "T". Visual only, laid 10 mm above the floor so they do
+          not z-fight with it.
+        -->
+        <visual name="lane_a_main">
+          <pose>7.5 -7.5 -4.99 0 0 0</pose>
+          <geometry><box><size>23 0.25 0.02</size></box></geometry>
+          <material><ambient>0.05 0.12 0.3 1</ambient><diffuse>0.07 0.16 0.38 1</diffuse></material>
+        </visual>
+
+        <visual name="lane_a_t1">
+          <pose>-2.5 -7.5 -4.99 0 0 0</pose>
+          <geometry><box><size>0.3 1.2 0.02</size></box></geometry>
+          <material><ambient>0.05 0.12 0.3 1</ambient><diffuse>0.07 0.16 0.38 1</diffuse></material>
+        </visual>
+
+        <visual name="lane_a_t2">
+          <pose>17.5 -7.5 -4.99 0 0 0</pose>
+          <geometry><box><size>0.3 1.2 0.02</size></box></geometry>
+          <material><ambient>0.05 0.12 0.3 1</ambient><diffuse>0.07 0.16 0.38 1</diffuse></material>
+        </visual>
+
+        <visual name="lane_b_main">
+          <pose>7.5 -5 -4.99 0 0 0</pose>
+          <geometry><box><size>23 0.25 0.02</size></box></geometry>
+          <material><ambient>0.05 0.12 0.3 1</ambient><diffuse>0.07 0.16 0.38 1</diffuse></material>
+        </visual>
+
+        <visual name="lane_b_t1">
+          <pose>-2.5 -5 -4.99 0 0 0</pose>
+          <geometry><box><size>0.3 1.2 0.02</size></box></geometry>
+          <material><ambient>0.05 0.12 0.3 1</ambient><diffuse>0.07 0.16 0.38 1</diffuse></material>
+        </visual>
+
+        <visual name="lane_b_t2">
+          <pose>17.5 -5 -4.99 0 0 0</pose>
+          <geometry><box><size>0.3 1.2 0.02</size></box></geometry>
+          <material><ambient>0.05 0.12 0.3 1</ambient><diffuse>0.07 0.16 0.38 1</diffuse></material>
+        </visual>
+
+        <visual name="lane_c_main">
+          <pose>7.5 -2.5 -4.99 0 0 0</pose>
+          <geometry><box><size>23 0.25 0.02</size></box></geometry>
+          <material><ambient>0.05 0.12 0.3 1</ambient><diffuse>0.07 0.16 0.38 1</diffuse></material>
+        </visual>
+
+        <visual name="lane_c_t1">
+          <pose>-2.5 -2.5 -4.99 0 0 0</pose>
+          <geometry><box><size>0.3 1.2 0.02</size></box></geometry>
+          <material><ambient>0.05 0.12 0.3 1</ambient><diffuse>0.07 0.16 0.38 1</diffuse></material>
+        </visual>
+
+        <visual name="lane_c_t2">
+          <pose>17.5 -2.5 -4.99 0 0 0</pose>
+          <geometry><box><size>0.3 1.2 0.02</size></box></geometry>
+          <material><ambient>0.05 0.12 0.3 1</ambient><diffuse>0.07 0.16 0.38 1</diffuse></material>
+        </visual>
+
+        <visual name="lane_d_main">
+          <pose>7.5 0 -4.99 0 0 0</pose>
+          <geometry><box><size>23 0.25 0.02</size></box></geometry>
+          <material><ambient>0.05 0.12 0.3 1</ambient><diffuse>0.07 0.16 0.38 1</diffuse></material>
+        </visual>
+
+        <visual name="lane_d_t1">
+          <pose>-2.5 0 -4.99 0 0 0</pose>
+          <geometry><box><size>0.3 1.2 0.02</size></box></geometry>
+          <material><ambient>0.05 0.12 0.3 1</ambient><diffuse>0.07 0.16 0.38 1</diffuse></material>
+        </visual>
+
+        <visual name="lane_d_t2">
+          <pose>17.5 0 -4.99 0 0 0</pose>
+          <geometry><box><size>0.3 1.2 0.02</size></box></geometry>
+          <material><ambient>0.05 0.12 0.3 1</ambient><diffuse>0.07 0.16 0.38 1</diffuse></material>
+        </visual>
+
+        <visual name="lane_e_main">
+          <pose>7.5 2.5 -4.99 0 0 0</pose>
+          <geometry><box><size>23 0.25 0.02</size></box></geometry>
+          <material><ambient>0.05 0.12 0.3 1</ambient><diffuse>0.07 0.16 0.38 1</diffuse></material>
+        </visual>
+
+        <visual name="lane_e_t1">
+          <pose>-2.5 2.5 -4.99 0 0 0</pose>
+          <geometry><box><size>0.3 1.2 0.02</size></box></geometry>
+          <material><ambient>0.05 0.12 0.3 1</ambient><diffuse>0.07 0.16 0.38 1</diffuse></material>
+        </visual>
+
+        <visual name="lane_e_t2">
+          <pose>17.5 2.5 -4.99 0 0 0</pose>
+          <geometry><box><size>0.3 1.2 0.02</size></box></geometry>
+          <material><ambient>0.05 0.12 0.3 1</ambient><diffuse>0.07 0.16 0.38 1</diffuse></material>
+        </visual>
+
+        <visual name="lane_f_main">
+          <pose>7.5 5 -4.99 0 0 0</pose>
+          <geometry><box><size>23 0.25 0.02</size></box></geometry>
+          <material><ambient>0.05 0.12 0.3 1</ambient><diffuse>0.07 0.16 0.38 1</diffuse></material>
+        </visual>
+
+        <visual name="lane_f_t1">
+          <pose>-2.5 5 -4.99 0 0 0</pose>
+          <geometry><box><size>0.3 1.2 0.02</size></box></geometry>
+          <material><ambient>0.05 0.12 0.3 1</ambient><diffuse>0.07 0.16 0.38 1</diffuse></material>
+        </visual>
+
+        <visual name="lane_f_t2">
+          <pose>17.5 5 -4.99 0 0 0</pose>
+          <geometry><box><size>0.3 1.2 0.02</size></box></geometry>
+          <material><ambient>0.05 0.12 0.3 1</ambient><diffuse>0.07 0.16 0.38 1</diffuse></material>
+        </visual>
+
+        <visual name="lane_g_main">
+          <pose>7.5 7.5 -4.99 0 0 0</pose>
+          <geometry><box><size>23 0.25 0.02</size></box></geometry>
+          <material><ambient>0.05 0.12 0.3 1</ambient><diffuse>0.07 0.16 0.38 1</diffuse></material>
+        </visual>
+
+        <visual name="lane_g_t1">
+          <pose>-2.5 7.5 -4.99 0 0 0</pose>
+          <geometry><box><size>0.3 1.2 0.02</size></box></geometry>
+          <material><ambient>0.05 0.12 0.3 1</ambient><diffuse>0.07 0.16 0.38 1</diffuse></material>
+        </visual>
+
+        <visual name="lane_g_t2">
+          <pose>17.5 7.5 -4.99 0 0 0</pose>
+          <geometry><box><size>0.3 1.2 0.02</size></box></geometry>
+          <material><ambient>0.05 0.12 0.3 1</ambient><diffuse>0.07 0.16 0.38 1</diffuse></material>
+        </visual>
+
+        <!-- Cross lines, so the floor reads as tiled rather than blank -->
+        <visual name="tile_x00">
+          <pose>-2.50 0 -4.978 0 0 0</pose>
+          <geometry><box><size>0.06 18.0 0.006</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="tile_x01">
+          <pose>0.00 0 -4.978 0 0 0</pose>
+          <geometry><box><size>0.06 18.0 0.006</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="tile_x02">
+          <pose>2.50 0 -4.978 0 0 0</pose>
+          <geometry><box><size>0.06 18.0 0.006</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="tile_x03">
+          <pose>5.00 0 -4.978 0 0 0</pose>
+          <geometry><box><size>0.06 18.0 0.006</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="tile_x04">
+          <pose>7.50 0 -4.978 0 0 0</pose>
+          <geometry><box><size>0.06 18.0 0.006</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="tile_x05">
+          <pose>10.00 0 -4.978 0 0 0</pose>
+          <geometry><box><size>0.06 18.0 0.006</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="tile_x06">
+          <pose>12.50 0 -4.978 0 0 0</pose>
+          <geometry><box><size>0.06 18.0 0.006</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="tile_x07">
+          <pose>15.00 0 -4.978 0 0 0</pose>
+          <geometry><box><size>0.06 18.0 0.006</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="tile_x08">
+          <pose>17.50 0 -4.978 0 0 0</pose>
+          <geometry><box><size>0.06 18.0 0.006</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+
+        <!-- Tile courses on the walls, same treatment as the floor -->
+        <visual name="wtile00">
+          <pose>-4.985 0 -1.0 0 0 0</pose>
+          <geometry><box><size>0.03 19.6 0.05</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="wtile01">
+          <pose>-4.985 0 -2.0 0 0 0</pose>
+          <geometry><box><size>0.03 19.6 0.05</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="wtile02">
+          <pose>-4.985 0 -3.0 0 0 0</pose>
+          <geometry><box><size>0.03 19.6 0.05</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="wtile03">
+          <pose>-4.985 0 -4.0 0 0 0</pose>
+          <geometry><box><size>0.03 19.6 0.05</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="wtile04">
+          <pose>-4.985 -7.5 -2.4 0 0 0</pose>
+          <geometry><box><size>0.03 0.05 5.0</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="wtile05">
+          <pose>-4.985 -2.5 -2.4 0 0 0</pose>
+          <geometry><box><size>0.03 0.05 5.0</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="wtile06">
+          <pose>-4.985 2.5 -2.4 0 0 0</pose>
+          <geometry><box><size>0.03 0.05 5.0</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="wtile07">
+          <pose>-4.985 7.5 -2.4 0 0 0</pose>
+          <geometry><box><size>0.03 0.05 5.0</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="wtile08">
+          <pose>19.985 0 -1.0 0 0 0</pose>
+          <geometry><box><size>0.03 19.6 0.05</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="wtile09">
+          <pose>19.985 0 -2.0 0 0 0</pose>
+          <geometry><box><size>0.03 19.6 0.05</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="wtile10">
+          <pose>19.985 0 -3.0 0 0 0</pose>
+          <geometry><box><size>0.03 19.6 0.05</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="wtile11">
+          <pose>19.985 0 -4.0 0 0 0</pose>
+          <geometry><box><size>0.03 19.6 0.05</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="wtile12">
+          <pose>19.985 -7.5 -2.4 0 0 0</pose>
+          <geometry><box><size>0.03 0.05 5.0</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="wtile13">
+          <pose>19.985 -2.5 -2.4 0 0 0</pose>
+          <geometry><box><size>0.03 0.05 5.0</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="wtile14">
+          <pose>19.985 2.5 -2.4 0 0 0</pose>
+          <geometry><box><size>0.03 0.05 5.0</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="wtile15">
+          <pose>19.985 7.5 -2.4 0 0 0</pose>
+          <geometry><box><size>0.03 0.05 5.0</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="wtile16">
+          <pose>7.5 -9.985 -1.0 0 0 0</pose>
+          <geometry><box><size>24.6 0.03 0.05</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="wtile17">
+          <pose>7.5 -9.985 -2.0 0 0 0</pose>
+          <geometry><box><size>24.6 0.03 0.05</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="wtile18">
+          <pose>7.5 -9.985 -3.0 0 0 0</pose>
+          <geometry><box><size>24.6 0.03 0.05</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="wtile19">
+          <pose>7.5 -9.985 -4.0 0 0 0</pose>
+          <geometry><box><size>24.6 0.03 0.05</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="wtile20">
+          <pose>-2.5 -9.985 -2.4 0 0 0</pose>
+          <geometry><box><size>0.05 0.03 5.0</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="wtile21">
+          <pose>2.5 -9.985 -2.4 0 0 0</pose>
+          <geometry><box><size>0.05 0.03 5.0</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="wtile22">
+          <pose>7.5 -9.985 -2.4 0 0 0</pose>
+          <geometry><box><size>0.05 0.03 5.0</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="wtile23">
+          <pose>12.5 -9.985 -2.4 0 0 0</pose>
+          <geometry><box><size>0.05 0.03 5.0</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="wtile24">
+          <pose>17.5 -9.985 -2.4 0 0 0</pose>
+          <geometry><box><size>0.05 0.03 5.0</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="wtile25">
+          <pose>7.5 9.985 -1.0 0 0 0</pose>
+          <geometry><box><size>24.6 0.03 0.05</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="wtile26">
+          <pose>7.5 9.985 -2.0 0 0 0</pose>
+          <geometry><box><size>24.6 0.03 0.05</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="wtile27">
+          <pose>7.5 9.985 -3.0 0 0 0</pose>
+          <geometry><box><size>24.6 0.03 0.05</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="wtile28">
+          <pose>7.5 9.985 -4.0 0 0 0</pose>
+          <geometry><box><size>24.6 0.03 0.05</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="wtile29">
+          <pose>-2.5 9.985 -2.4 0 0 0</pose>
+          <geometry><box><size>0.05 0.03 5.0</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="wtile30">
+          <pose>2.5 9.985 -2.4 0 0 0</pose>
+          <geometry><box><size>0.05 0.03 5.0</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="wtile31">
+          <pose>7.5 9.985 -2.4 0 0 0</pose>
+          <geometry><box><size>0.05 0.03 5.0</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="wtile32">
+          <pose>12.5 9.985 -2.4 0 0 0</pose>
+          <geometry><box><size>0.05 0.03 5.0</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+        <visual name="wtile33">
+          <pose>17.5 9.985 -2.4 0 0 0</pose>
+          <geometry><box><size>0.05 0.03 5.0</size></box></geometry>
+          <material><ambient>0.55 0.62 0.66 1</ambient><diffuse>0.72 0.79 0.83 1</diffuse></material>
+        </visual>
+
+      </link>
+    </model>
+
+    <!-- Water surface. Visual reference for the surface level, not a physical
+         boundary, buoyancy is uniform everywhere. -->
+    <model name="water_surface">
+      <static>true</static>
+      <pose>7.5 0 0 0 0 0</pose>
+      <link name="link">
+        <visual name="visual">
+          <geometry>
+            <box><size>25 20 0.02</size></box>
+          </geometry>
+          <transparency>0.95</transparency>
+          <material>
+            <ambient>0.20 0.44 0.52 1</ambient>
+            <diffuse>0.42 0.72 0.82 1</diffuse>
+            <specular>0.45 0.5 0.5 1</specular>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- Obstacle sitting on the straight line from start to goal.
+         Spans the full pool depth, floor at -5 up to the surface. -->
+    <model name="pillar_1">
+      <static>true</static>
+      <pose>5.0 0.0 -2.5 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <cylinder><radius>0.35</radius><length>5</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder><radius>0.35</radius><length>5</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.05 0.06 0.08 1</ambient>
+            <diffuse>0.15 0.17 0.21 1</diffuse>
+            <specular>0.25 0.25 0.28 1</specular>
+          </material>
+        </visual>
+        <!-- Hi-vis bands, so a pillar reads as a marker pile rather than a
+             grey post that vanishes against the floor -->
+        <visual name="band_upper">
+          <pose>0 0 1.5 0 0 0</pose>
+          <geometry>
+            <cylinder><radius>0.365</radius><length>0.30</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.70 0.60 0.0 1</ambient>
+            <diffuse>1.0 0.88 0.08 1</diffuse>
+          </material>
+        </visual>
+        <visual name="band_lower">
+          <pose>0 0 -0.5 0 0 0</pose>
+          <geometry>
+            <cylinder><radius>0.365</radius><length>0.30</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.70 0.60 0.0 1</ambient>
+            <diffuse>1.0 0.88 0.08 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+    <model name="pillar_2">
+      <static>true</static>
+      <pose>12.0 4.5 -2.5 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <cylinder><radius>0.35</radius><length>5</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder><radius>0.35</radius><length>5</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.05 0.06 0.08 1</ambient>
+            <diffuse>0.15 0.17 0.21 1</diffuse>
+            <specular>0.25 0.25 0.28 1</specular>
+          </material>
+        </visual>
+        <!-- Hi-vis bands, so a pillar reads as a marker pile rather than a
+             grey post that vanishes against the floor -->
+        <visual name="band_upper">
+          <pose>0 0 1.5 0 0 0</pose>
+          <geometry>
+            <cylinder><radius>0.365</radius><length>0.30</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.70 0.60 0.0 1</ambient>
+            <diffuse>1.0 0.88 0.08 1</diffuse>
+          </material>
+        </visual>
+        <visual name="band_lower">
+          <pose>0 0 -0.5 0 0 0</pose>
+          <geometry>
+            <cylinder><radius>0.365</radius><length>0.30</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.70 0.60 0.0 1</ambient>
+            <diffuse>1.0 0.88 0.08 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+    <model name="pillar_3">
+      <static>true</static>
+      <pose>12.0 -4.5 -2.5 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <cylinder><radius>0.35</radius><length>5</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder><radius>0.35</radius><length>5</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.05 0.06 0.08 1</ambient>
+            <diffuse>0.15 0.17 0.21 1</diffuse>
+            <specular>0.25 0.25 0.28 1</specular>
+          </material>
+        </visual>
+        <!-- Hi-vis bands, so a pillar reads as a marker pile rather than a
+             grey post that vanishes against the floor -->
+        <visual name="band_upper">
+          <pose>0 0 1.5 0 0 0</pose>
+          <geometry>
+            <cylinder><radius>0.365</radius><length>0.30</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.70 0.60 0.0 1</ambient>
+            <diffuse>1.0 0.88 0.08 1</diffuse>
+          </material>
+        </visual>
+        <visual name="band_lower">
+          <pose>0 0 -0.5 0 0 0</pose>
+          <geometry>
+            <cylinder><radius>0.365</radius><length>0.30</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.70 0.60 0.0 1</ambient>
+            <diffuse>1.0 0.88 0.08 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+    <model name="pillar_4">
+      <static>true</static>
+      <pose>2.5 5.5 -2.5 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <cylinder><radius>0.35</radius><length>5</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder><radius>0.35</radius><length>5</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.05 0.06 0.08 1</ambient>
+            <diffuse>0.15 0.17 0.21 1</diffuse>
+            <specular>0.25 0.25 0.28 1</specular>
+          </material>
+        </visual>
+        <!-- Hi-vis bands, so a pillar reads as a marker pile rather than a
+             grey post that vanishes against the floor -->
+        <visual name="band_upper">
+          <pose>0 0 1.5 0 0 0</pose>
+          <geometry>
+            <cylinder><radius>0.365</radius><length>0.30</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.70 0.60 0.0 1</ambient>
+            <diffuse>1.0 0.88 0.08 1</diffuse>
+          </material>
+        </visual>
+        <visual name="band_lower">
+          <pose>0 0 -0.5 0 0 0</pose>
+          <geometry>
+            <cylinder><radius>0.365</radius><length>0.30</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.70 0.60 0.0 1</ambient>
+            <diffuse>1.0 0.88 0.08 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+    <model name="pillar_5">
+      <static>true</static>
+      <pose>2.5 -5.5 -2.5 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <cylinder><radius>0.35</radius><length>5</length></cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder><radius>0.35</radius><length>5</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.05 0.06 0.08 1</ambient>
+            <diffuse>0.15 0.17 0.21 1</diffuse>
+            <specular>0.25 0.25 0.28 1</specular>
+          </material>
+        </visual>
+        <!-- Hi-vis bands, so a pillar reads as a marker pile rather than a
+             grey post that vanishes against the floor -->
+        <visual name="band_upper">
+          <pose>0 0 1.5 0 0 0</pose>
+          <geometry>
+            <cylinder><radius>0.365</radius><length>0.30</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.70 0.60 0.0 1</ambient>
+            <diffuse>1.0 0.88 0.08 1</diffuse>
+          </material>
+        </visual>
+        <visual name="band_lower">
+          <pose>0 0 -0.5 0 0 0</pose>
+          <geometry>
+            <cylinder><radius>0.365</radius><length>0.30</length></cylinder>
+          </geometry>
+          <material>
+            <ambient>0.70 0.60 0.0 1</ambient>
+            <diffuse>1.0 0.88 0.08 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- Goal marker, visual only -->
+    <model name="goal_marker">
+      <static>true</static>
+      <pose>10 0 -3 0 0 0</pose>
+      <link name="link">
+        <visual name="visual">
+          <geometry>
+            <sphere><radius>0.25</radius></sphere>
+          </geometry>
+          <transparency>0.4</transparency>
+          <material>
+            <ambient>0.1 0.8 0.2 1</ambient>
+            <diffuse>0.15 1.0 0.25 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <include>
+      <uri>model://tilt_auv</uri>
+      <name>tilt_auv</name>
+      <pose>0 0 -3 0 0 0</pose>
+    </include>
+
+    <gui fullscreen="0">
+      <plugin filename="MinimalScene" name="3D View">
+        <gz-gui>
+          <title>3D View</title>
+          <property type="bool" key="showTitleBar">false</property>
+          <property type="string" key="state">docked</property>
+        </gz-gui>
+        <engine>ogre2</engine>
+        <scene>scene</scene>
+        <ambient_light>0.38 0.47 0.53</ambient_light>
+        <background_color>0.64 0.77 0.82</background_color>
+        <!-- Starting pose, roughly where the chase camera settles. The
+             CameraTracking plugin below takes over once the vehicle moves. -->
+        <camera_pose>-1.6 0 -2.6 0 0.25 0</camera_pose>
+      </plugin>
+      <plugin filename="GzSceneManager" name="Scene Manager"/>
+      <plugin filename="InteractiveViewControl" name="Interactive view control"/>
+      <!-- Chase camera: sits 1.5 m behind and 0.6 m above the vehicle in its
+           own frame, and looks at it, like a racing game. p_gain is how hard
+           the camera chases: 0.4 sticks close, lower is smoother and laggier.
+           This block only primes the plugin. mission_control.py calls
+           /gui/follow at startup, which is what actually engages the chase. -->
+      <plugin filename="CameraTracking" name="Camera Tracking">
+        <follow_target>tilt_auv</follow_target>
+        <follow_offset>-1.5 0 0.6</follow_offset>
+        <follow_pgain>0.4</follow_pgain>
+      </plugin>
+      <plugin filename="Screenshot" name="Screenshot"/>
+      <plugin filename="WorldControl" name="World control">
+        <gz-gui>
+          <property type="bool" key="showTitleBar">false</property>
+          <property type="string" key="state">floating</property>
+          <property type="double" key="height">72</property>
+          <property type="double" key="width">121</property>
+          <property type="double" key="z">1</property>
+          <anchors target="3D View">
+            <line own="left" target="left"/>
+            <line own="bottom" target="bottom"/>
+          </anchors>
+        </gz-gui>
+        <play_pause>true</play_pause>
+        <step>true</step>
+        <start_paused>false</start_paused>
+      </plugin>
+      <plugin filename="WorldStats" name="World stats">
+        <gz-gui>
+          <property type="bool" key="showTitleBar">false</property>
+          <property type="string" key="state">floating</property>
+          <property type="double" key="height">110</property>
+          <property type="double" key="width">290</property>
+          <anchors target="3D View">
+            <line own="right" target="right"/>
+            <line own="bottom" target="bottom"/>
+          </anchors>
+        </gz-gui>
+        <sim_time>true</sim_time>
+        <real_time>true</real_time>
+        <real_time_factor>true</real_time_factor>
+      </plugin>
+      <plugin filename="EntityTree" name="Entity tree"/>
+    </gui>
+
+  </world>
+</sdf>

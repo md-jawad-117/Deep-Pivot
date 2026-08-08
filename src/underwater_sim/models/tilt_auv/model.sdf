@@ -1,0 +1,959 @@
+<?xml version="1.0" ?>
+<sdf version="1.9">
+  <model name="tilt_auv">
+
+    <!--
+      Tilt-rotor AUV. Four thrusters in a quadcopter layout at (+-0.34, +-0.24),
+      each on a nacelle that tilts about the body Y axis. Nacelle angle beta is
+      measured from straight up, so thrust direction in the body frame is
+      (sin beta, 0, cos beta):
+
+        beta =  0      thrust up          heave
+        beta =  pi/2   thrust forward     surge
+        beta = -pi/2   thrust backward    reverse
+
+      Differential tilt left/right gives yaw, differential thrust front/rear
+      gives pitch, differential thrust left/right gives roll. Five of six DOF
+      are controllable: surge, heave, roll, pitch, yaw. Sway is not, because
+      every thrust vector stays in the body XZ plane, so the vehicle turns to
+      change direction rather than strafing.
+
+      GENERATED FILE. Edit the generator, not this, if you change the layout.
+    -->
+
+    <link name="base_link">
+      <!--
+        Centre of mass sits 2 cm below the centre of buoyancy, which is the
+        centre of the collision box. That offset is what makes the vehicle
+        self-right: tip it and weight and buoyancy form a restoring couple of
+        m*g*h = 72 * 9.8 * 0.02, about 14 Nm per radian.
+
+        Mass is 71.956 so that hull + 4 nacelles + 4 props = 72.000 kg exactly,
+        which is the mass of water displaced by the 0.6 x 0.4 x 0.3 hull.
+      -->
+      <inertial>
+        <pose>0 0 -0.02 0 0 0</pose>
+        <mass>71.956</mass>
+        <inertia>
+          <ixx>1.8</ixx><iyy>2.6</iyy><izz>3.2</izz>
+          <ixy>0</ixy><ixz>0</ixz><iyz>0</iyz>
+        </inertia>
+      </inertial>
+
+      <collision name="hull_collision">
+        <geometry><box><size>0.6 0.4 0.3</size></box></geometry>
+      </collision>
+
+      <!--
+        Hull shape is VISUAL ONLY. The collision above stays a 0.6 x 0.4 x 0.3
+        box on purpose: its volume is exactly 0.072 m3, which is the 72 kg of
+        displaced water that makes the vehicle neutrally buoyant. Restyling the
+        collision would change the buoyancy and the whole depth behaviour with
+        it. So the body below is shaped freely but kept inside that envelope.
+
+        Streamlined pressure hull, a wider mid fairing where the booms leave
+        the body, amber nose and belt, teal tail, dark glass sensor dome.
+      -->
+      <visual name="hull_visual">
+        <pose>0 0 0 0 1.5707963 0</pose>
+        <geometry><capsule><radius>0.13</radius><length>0.34</length></capsule></geometry>
+        <material><ambient>0.04 0.05 0.07 1</ambient><diffuse>0.12 0.14 0.18 1</diffuse><specular>0.45 0.47 0.52 1</specular></material>
+      </visual>
+
+      <!-- Mid fairing: gives the body width where the booms attach, so they
+           grow out of a hull rather than sprouting from a bare tube -->
+      <visual name="fairing_visual">
+        <pose>0 0 -0.02 0 0 0</pose>
+        <geometry><ellipsoid><radii>0.26 0.20 0.09</radii></ellipsoid></geometry>
+        <material><ambient>0.04 0.05 0.07 1</ambient><diffuse>0.12 0.14 0.18 1</diffuse><specular>0.45 0.47 0.52 1</specular></material>
+      </visual>
+
+      <!-- Amber belt, a few mm proud of the fairing so it reads as a band -->
+      <visual name="belt_visual">
+        <pose>0 0 0.015 0 0 0</pose>
+        <geometry><ellipsoid><radii>0.263 0.204 0.026</radii></ellipsoid></geometry>
+        <material><ambient>0.50 0.22 0.0 1</ambient><diffuse>1.0 0.50 0.02 1</diffuse><specular>0.4 0.35 0.3 1</specular></material>
+      </visual>
+
+      <visual name="nose_visual">
+        <pose>0.205 0 0 0 0 0</pose>
+        <geometry><ellipsoid><radii>0.098 0.131 0.131</radii></ellipsoid></geometry>
+        <material><ambient>0.50 0.22 0.0 1</ambient><diffuse>1.0 0.50 0.02 1</diffuse><specular>0.4 0.35 0.3 1</specular></material>
+      </visual>
+
+      <visual name="tail_visual">
+        <pose>-0.205 0 0 0 0 0</pose>
+        <geometry><ellipsoid><radii>0.098 0.131 0.131</radii></ellipsoid></geometry>
+        <material><ambient>0.04 0.05 0.07 1</ambient><diffuse>0.12 0.14 0.18 1</diffuse>
+          <specular>0.45 0.47 0.52 1</specular></material>
+      </visual>
+
+      <visual name="dome_visual">
+        <pose>0.13 0 0.10 0 0 0</pose>
+        <geometry><sphere><radius>0.055</radius></sphere></geometry>
+        <material><ambient>0.01 0.03 0.06 1</ambient><diffuse>0.04 0.09 0.16 1</diffuse><specular>0.9 0.92 0.95 1</specular></material>
+      </visual>
+
+      <!-- Swept dorsal fin with an amber tip -->
+      <visual name="fin_visual">
+        <pose>-0.10 0 0.155 0 -0.22 0</pose>
+        <geometry><box><size>0.20 0.026 0.10</size></box></geometry>
+        <material><ambient>0.04 0.05 0.07 1</ambient><diffuse>0.12 0.14 0.18 1</diffuse><specular>0.45 0.47 0.52 1</specular></material>
+      </visual>
+      <visual name="fin_tip_visual">
+        <pose>-0.10 0 0.205 0 -0.22 0</pose>
+        <geometry><box><size>0.20 0.028 0.016</size></box></geometry>
+        <material><ambient>0.50 0.22 0.0 1</ambient><diffuse>1.0 0.50 0.02 1</diffuse><specular>0.4 0.35 0.3 1</specular></material>
+      </visual>
+
+      <!-- Ventral strake, clear of the booms at |y| = 0.10 -->
+      <visual name="strake_visual">
+        <pose>-0.16 0 -0.115 0 0.18 0</pose>
+        <geometry><box><size>0.16 0.024 0.075</size></box></geometry>
+        <material><ambient>0.04 0.05 0.07 1</ambient><diffuse>0.12 0.14 0.18 1</diffuse><specular>0.45 0.47 0.52 1</specular></material>
+      </visual>
+
+      <!-- L-shaped booms. The arm runs out along X at |y| = 0.10, then a yoke
+           runs outboard along Y coaxial with the tilt axis, where nothing is
+           ever swept. Nacelles sit at |y| = 0.31 so the duct clears the hull:
+           at |y| = 0.24 the duct's inner edge cut into the hull corner. -->
+      <visual name="arm_fl">
+        <pose>0.2500 0.1000 0 0 1.5707963 0</pose>
+        <geometry><cylinder><radius>0.020</radius><length>0.180</length></cylinder></geometry>
+        <material><ambient>0.12 0.12 0.14 1</ambient><diffuse>0.25 0.25 0.28 1</diffuse></material>
+      </visual>
+      <visual name="yoke_fl">
+        <pose>0.3400 0.2050 0 1.5707963 0 0</pose>
+        <geometry><cylinder><radius>0.018</radius><length>0.210</length></cylinder></geometry>
+        <material><ambient>0.12 0.12 0.14 1</ambient><diffuse>0.25 0.25 0.28 1</diffuse></material>
+      </visual>
+      <visual name="arm_fr">
+        <pose>0.2500 -0.1000 0 0 1.5707963 0</pose>
+        <geometry><cylinder><radius>0.020</radius><length>0.180</length></cylinder></geometry>
+        <material><ambient>0.12 0.12 0.14 1</ambient><diffuse>0.25 0.25 0.28 1</diffuse></material>
+      </visual>
+      <visual name="yoke_fr">
+        <pose>0.3400 -0.2050 0 1.5707963 0 0</pose>
+        <geometry><cylinder><radius>0.018</radius><length>0.210</length></cylinder></geometry>
+        <material><ambient>0.12 0.12 0.14 1</ambient><diffuse>0.25 0.25 0.28 1</diffuse></material>
+      </visual>
+      <visual name="arm_rl">
+        <pose>-0.2500 0.1000 0 0 1.5707963 0</pose>
+        <geometry><cylinder><radius>0.020</radius><length>0.180</length></cylinder></geometry>
+        <material><ambient>0.12 0.12 0.14 1</ambient><diffuse>0.25 0.25 0.28 1</diffuse></material>
+      </visual>
+      <visual name="yoke_rl">
+        <pose>-0.3400 0.2050 0 1.5707963 0 0</pose>
+        <geometry><cylinder><radius>0.018</radius><length>0.210</length></cylinder></geometry>
+        <material><ambient>0.12 0.12 0.14 1</ambient><diffuse>0.25 0.25 0.28 1</diffuse></material>
+      </visual>
+      <visual name="arm_rr">
+        <pose>-0.2500 -0.1000 0 0 1.5707963 0</pose>
+        <geometry><cylinder><radius>0.020</radius><length>0.180</length></cylinder></geometry>
+        <material><ambient>0.12 0.12 0.14 1</ambient><diffuse>0.25 0.25 0.28 1</diffuse></material>
+      </visual>
+      <visual name="yoke_rr">
+        <pose>-0.3400 -0.2050 0 1.5707963 0 0</pose>
+        <geometry><cylinder><radius>0.018</radius><length>0.210</length></cylinder></geometry>
+        <material><ambient>0.12 0.12 0.14 1</ambient><diffuse>0.25 0.25 0.28 1</diffuse></material>
+      </visual>
+    </link>
+
+    <!-- fl nacelle. Propeller and duct sit 0.075 m FORWARD of the pivot,
+         not on it, so the mounting yoke lying on the tilt axis is never inside
+         the swept volume. Thrust is still applied at the pivot exactly: moving
+         a force along its own line of action does not change its moment. -->
+    <link name="tilt_fl">
+      <pose>0.34 0.31 0 0 0 0</pose>
+      <inertial>
+        <mass>0.01</mass>
+        <inertia><ixx>2e-5</ixx><iyy>2e-5</iyy><izz>2e-5</izz>
+          <ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia>
+      </inertial>
+      <visual name="pod">
+        <pose>0 0 0.01 0 0 0</pose>
+        <geometry><cylinder><radius>0.038</radius><length>0.06</length></cylinder></geometry>
+        <material><ambient>0.15 0.16 0.2 1</ambient><diffuse>0.3 0.32 0.38 1</diffuse></material>
+      </visual>
+      <visual name="duct00">
+        <pose>0.1000 0.0000 0.0850 0 0.14889 0.00000</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct01">
+        <pose>0.0924 0.0383 0.0850 0 0.14889 0.39270</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct02">
+        <pose>0.0707 0.0707 0.0850 0 0.14889 0.78540</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct03">
+        <pose>0.0383 0.0924 0.0850 0 0.14889 1.17810</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct04">
+        <pose>0.0000 0.1000 0.0850 0 0.14889 1.57080</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct05">
+        <pose>-0.0383 0.0924 0.0850 0 0.14889 1.96350</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct06">
+        <pose>-0.0707 0.0707 0.0850 0 0.14889 2.35619</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct07">
+        <pose>-0.0924 0.0383 0.0850 0 0.14889 2.74889</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct08">
+        <pose>-0.1000 0.0000 0.0850 0 0.14889 3.14159</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct09">
+        <pose>-0.0924 -0.0383 0.0850 0 0.14889 3.53429</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct10">
+        <pose>-0.0707 -0.0707 0.0850 0 0.14889 3.92699</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct11">
+        <pose>-0.0383 -0.0924 0.0850 0 0.14889 4.31969</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct12">
+        <pose>-0.0000 -0.1000 0.0850 0 0.14889 4.71239</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct13">
+        <pose>0.0383 -0.0924 0.0850 0 0.14889 5.10509</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct14">
+        <pose>0.0707 -0.0707 0.0850 0 0.14889 5.49779</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct15">
+        <pose>0.0924 -0.0383 0.0850 0 0.14889 5.89049</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+
+      <!-- Propeller wash. Emits along the emitter's +x, rotated to point down
+           the nacelle's -z, so bubbles stream out the back of the duct and
+           swing round with the nacelle as it tilts. Purely decorative: set
+           <emitting> false to switch it off. -->
+      <particle_emitter name="wash_fl" type="point">
+        <pose>0 0 -0.012 0 1.5707963 0</pose>
+        <emitting>true</emitting>
+        <size>0.03 0.03 0.03</size>
+        <particle_size>0.010 0.010 0.010</particle_size>
+        <lifetime>0.35</lifetime>
+        <rate>7</rate>
+        <min_velocity>0.25</min_velocity>
+        <max_velocity>0.45</max_velocity>
+        <scale_rate>0.1</scale_rate>
+        <color_start>0.85 0.95 1.0 0.85</color_start>
+        <color_end>0.75 0.9 1.0 0.0</color_end>
+      </particle_emitter>
+    </link>
+    <joint name="tilt_fl_joint" type="revolute">
+      <parent>base_link</parent>
+      <child>tilt_fl</child>
+      <axis>
+        <xyz>0 1 0</xyz>
+        <limit><lower>-4.0</lower><upper>4.0</upper><effort>200</effort><velocity>14.0</velocity></limit>
+        <dynamics><damping>0.05</damping></dynamics>
+      </axis>
+    </joint>
+
+    <link name="prop_fl">
+      <pose>0.34 0.31 0 0 0 0</pose>
+      <inertial>
+        <mass>0.001</mass>
+        <inertia><ixx>1e-6</ixx><iyy>1e-6</iyy><izz>1e-6</izz>
+          <ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia>
+      </inertial>
+      <visual name="hub">
+        <pose>0 0 0.1000 0 0 0</pose>
+        <geometry><cylinder><radius>0.018</radius><length>0.05</length></cylinder></geometry>
+        <material><ambient>0.1 0.1 0.12 1</ambient><diffuse>0.2 0.2 0.24 1</diffuse></material>
+      </visual>
+      <visual name="spinner">
+        <pose>0 0 0.1280 0 0 0</pose>
+        <geometry><sphere><radius>0.02</radius></sphere></geometry>
+        <material><ambient>0.7 0.7 0.1 1</ambient><diffuse>0.95 0.95 0.15 1</diffuse></material>
+      </visual>
+      <visual name="blade0">
+        <pose>0.0480 0.0000 0.1000 0.45 0 0.00000</pose>
+        <geometry><box><size>0.085 0.05 0.012</size></box></geometry>
+        <material><ambient>0.40 0.03 0.02 1</ambient><diffuse>0.92 0.11 0.07 1</diffuse><specular>0.45 0.40 0.40 1</specular></material>
+      </visual>
+      <visual name="blade1">
+        <pose>-0.0240 0.0416 0.1000 0.45 0 2.09440</pose>
+        <geometry><box><size>0.085 0.05 0.012</size></box></geometry>
+        <material><ambient>0.40 0.03 0.02 1</ambient><diffuse>0.92 0.11 0.07 1</diffuse><specular>0.45 0.40 0.40 1</specular></material>
+      </visual>
+      <visual name="blade2">
+        <pose>-0.0240 -0.0416 0.1000 0.45 0 4.18879</pose>
+        <geometry><box><size>0.085 0.05 0.012</size></box></geometry>
+        <material><ambient>0.40 0.03 0.02 1</ambient><diffuse>0.92 0.11 0.07 1</diffuse><specular>0.45 0.40 0.40 1</specular></material>
+      </visual>
+    </link>
+    <joint name="prop_fl_joint" type="revolute">
+      <parent>tilt_fl</parent>
+      <child>prop_fl</child>
+      <axis>
+        <xyz>0 0 1</xyz>
+        <limit><lower>-1e16</lower><upper>1e16</upper></limit>
+      </axis>
+    </joint>
+
+    <!-- fr nacelle. Propeller and duct sit 0.075 m FORWARD of the pivot,
+         not on it, so the mounting yoke lying on the tilt axis is never inside
+         the swept volume. Thrust is still applied at the pivot exactly: moving
+         a force along its own line of action does not change its moment. -->
+    <link name="tilt_fr">
+      <pose>0.34 -0.31 0 0 0 0</pose>
+      <inertial>
+        <mass>0.01</mass>
+        <inertia><ixx>2e-5</ixx><iyy>2e-5</iyy><izz>2e-5</izz>
+          <ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia>
+      </inertial>
+      <visual name="pod">
+        <pose>0 0 0.01 0 0 0</pose>
+        <geometry><cylinder><radius>0.038</radius><length>0.06</length></cylinder></geometry>
+        <material><ambient>0.15 0.16 0.2 1</ambient><diffuse>0.3 0.32 0.38 1</diffuse></material>
+      </visual>
+      <visual name="duct00">
+        <pose>0.1000 0.0000 0.0850 0 0.14889 0.00000</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct01">
+        <pose>0.0924 0.0383 0.0850 0 0.14889 0.39270</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct02">
+        <pose>0.0707 0.0707 0.0850 0 0.14889 0.78540</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct03">
+        <pose>0.0383 0.0924 0.0850 0 0.14889 1.17810</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct04">
+        <pose>0.0000 0.1000 0.0850 0 0.14889 1.57080</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct05">
+        <pose>-0.0383 0.0924 0.0850 0 0.14889 1.96350</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct06">
+        <pose>-0.0707 0.0707 0.0850 0 0.14889 2.35619</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct07">
+        <pose>-0.0924 0.0383 0.0850 0 0.14889 2.74889</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct08">
+        <pose>-0.1000 0.0000 0.0850 0 0.14889 3.14159</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct09">
+        <pose>-0.0924 -0.0383 0.0850 0 0.14889 3.53429</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct10">
+        <pose>-0.0707 -0.0707 0.0850 0 0.14889 3.92699</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct11">
+        <pose>-0.0383 -0.0924 0.0850 0 0.14889 4.31969</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct12">
+        <pose>-0.0000 -0.1000 0.0850 0 0.14889 4.71239</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct13">
+        <pose>0.0383 -0.0924 0.0850 0 0.14889 5.10509</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct14">
+        <pose>0.0707 -0.0707 0.0850 0 0.14889 5.49779</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct15">
+        <pose>0.0924 -0.0383 0.0850 0 0.14889 5.89049</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+
+      <!-- Propeller wash. Emits along the emitter's +x, rotated to point down
+           the nacelle's -z, so bubbles stream out the back of the duct and
+           swing round with the nacelle as it tilts. Purely decorative: set
+           <emitting> false to switch it off. -->
+      <particle_emitter name="wash_fr" type="point">
+        <pose>0 0 -0.012 0 1.5707963 0</pose>
+        <emitting>true</emitting>
+        <size>0.03 0.03 0.03</size>
+        <particle_size>0.010 0.010 0.010</particle_size>
+        <lifetime>0.35</lifetime>
+        <rate>7</rate>
+        <min_velocity>0.25</min_velocity>
+        <max_velocity>0.45</max_velocity>
+        <scale_rate>0.1</scale_rate>
+        <color_start>0.85 0.95 1.0 0.85</color_start>
+        <color_end>0.75 0.9 1.0 0.0</color_end>
+      </particle_emitter>
+    </link>
+    <joint name="tilt_fr_joint" type="revolute">
+      <parent>base_link</parent>
+      <child>tilt_fr</child>
+      <axis>
+        <xyz>0 1 0</xyz>
+        <limit><lower>-4.0</lower><upper>4.0</upper><effort>200</effort><velocity>14.0</velocity></limit>
+        <dynamics><damping>0.05</damping></dynamics>
+      </axis>
+    </joint>
+
+    <link name="prop_fr">
+      <pose>0.34 -0.31 0 0 0 0</pose>
+      <inertial>
+        <mass>0.001</mass>
+        <inertia><ixx>1e-6</ixx><iyy>1e-6</iyy><izz>1e-6</izz>
+          <ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia>
+      </inertial>
+      <visual name="hub">
+        <pose>0 0 0.1000 0 0 0</pose>
+        <geometry><cylinder><radius>0.018</radius><length>0.05</length></cylinder></geometry>
+        <material><ambient>0.1 0.1 0.12 1</ambient><diffuse>0.2 0.2 0.24 1</diffuse></material>
+      </visual>
+      <visual name="spinner">
+        <pose>0 0 0.1280 0 0 0</pose>
+        <geometry><sphere><radius>0.02</radius></sphere></geometry>
+        <material><ambient>0.7 0.7 0.1 1</ambient><diffuse>0.95 0.95 0.15 1</diffuse></material>
+      </visual>
+      <visual name="blade0">
+        <pose>0.0480 0.0000 0.1000 0.45 0 0.00000</pose>
+        <geometry><box><size>0.085 0.05 0.012</size></box></geometry>
+        <material><ambient>0.40 0.03 0.02 1</ambient><diffuse>0.92 0.11 0.07 1</diffuse><specular>0.45 0.40 0.40 1</specular></material>
+      </visual>
+      <visual name="blade1">
+        <pose>-0.0240 0.0416 0.1000 0.45 0 2.09440</pose>
+        <geometry><box><size>0.085 0.05 0.012</size></box></geometry>
+        <material><ambient>0.40 0.03 0.02 1</ambient><diffuse>0.92 0.11 0.07 1</diffuse><specular>0.45 0.40 0.40 1</specular></material>
+      </visual>
+      <visual name="blade2">
+        <pose>-0.0240 -0.0416 0.1000 0.45 0 4.18879</pose>
+        <geometry><box><size>0.085 0.05 0.012</size></box></geometry>
+        <material><ambient>0.40 0.03 0.02 1</ambient><diffuse>0.92 0.11 0.07 1</diffuse><specular>0.45 0.40 0.40 1</specular></material>
+      </visual>
+    </link>
+    <joint name="prop_fr_joint" type="revolute">
+      <parent>tilt_fr</parent>
+      <child>prop_fr</child>
+      <axis>
+        <xyz>0 0 1</xyz>
+        <limit><lower>-1e16</lower><upper>1e16</upper></limit>
+      </axis>
+    </joint>
+
+    <!-- rl nacelle. Propeller and duct sit 0.075 m FORWARD of the pivot,
+         not on it, so the mounting yoke lying on the tilt axis is never inside
+         the swept volume. Thrust is still applied at the pivot exactly: moving
+         a force along its own line of action does not change its moment. -->
+    <link name="tilt_rl">
+      <pose>-0.34 0.31 0 0 0 0</pose>
+      <inertial>
+        <mass>0.01</mass>
+        <inertia><ixx>2e-5</ixx><iyy>2e-5</iyy><izz>2e-5</izz>
+          <ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia>
+      </inertial>
+      <visual name="pod">
+        <pose>0 0 0.01 0 0 0</pose>
+        <geometry><cylinder><radius>0.038</radius><length>0.06</length></cylinder></geometry>
+        <material><ambient>0.15 0.16 0.2 1</ambient><diffuse>0.3 0.32 0.38 1</diffuse></material>
+      </visual>
+      <visual name="duct00">
+        <pose>0.1000 0.0000 0.0850 0 0.14889 0.00000</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct01">
+        <pose>0.0924 0.0383 0.0850 0 0.14889 0.39270</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct02">
+        <pose>0.0707 0.0707 0.0850 0 0.14889 0.78540</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct03">
+        <pose>0.0383 0.0924 0.0850 0 0.14889 1.17810</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct04">
+        <pose>0.0000 0.1000 0.0850 0 0.14889 1.57080</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct05">
+        <pose>-0.0383 0.0924 0.0850 0 0.14889 1.96350</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct06">
+        <pose>-0.0707 0.0707 0.0850 0 0.14889 2.35619</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct07">
+        <pose>-0.0924 0.0383 0.0850 0 0.14889 2.74889</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct08">
+        <pose>-0.1000 0.0000 0.0850 0 0.14889 3.14159</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct09">
+        <pose>-0.0924 -0.0383 0.0850 0 0.14889 3.53429</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct10">
+        <pose>-0.0707 -0.0707 0.0850 0 0.14889 3.92699</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct11">
+        <pose>-0.0383 -0.0924 0.0850 0 0.14889 4.31969</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct12">
+        <pose>-0.0000 -0.1000 0.0850 0 0.14889 4.71239</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct13">
+        <pose>0.0383 -0.0924 0.0850 0 0.14889 5.10509</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct14">
+        <pose>0.0707 -0.0707 0.0850 0 0.14889 5.49779</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct15">
+        <pose>0.0924 -0.0383 0.0850 0 0.14889 5.89049</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+
+      <!-- Propeller wash. Emits along the emitter's +x, rotated to point down
+           the nacelle's -z, so bubbles stream out the back of the duct and
+           swing round with the nacelle as it tilts. Purely decorative: set
+           <emitting> false to switch it off. -->
+      <particle_emitter name="wash_rl" type="point">
+        <pose>0 0 -0.012 0 1.5707963 0</pose>
+        <emitting>true</emitting>
+        <size>0.03 0.03 0.03</size>
+        <particle_size>0.010 0.010 0.010</particle_size>
+        <lifetime>0.35</lifetime>
+        <rate>7</rate>
+        <min_velocity>0.25</min_velocity>
+        <max_velocity>0.45</max_velocity>
+        <scale_rate>0.1</scale_rate>
+        <color_start>0.85 0.95 1.0 0.85</color_start>
+        <color_end>0.75 0.9 1.0 0.0</color_end>
+      </particle_emitter>
+    </link>
+    <joint name="tilt_rl_joint" type="revolute">
+      <parent>base_link</parent>
+      <child>tilt_rl</child>
+      <axis>
+        <xyz>0 1 0</xyz>
+        <limit><lower>-4.0</lower><upper>4.0</upper><effort>200</effort><velocity>14.0</velocity></limit>
+        <dynamics><damping>0.05</damping></dynamics>
+      </axis>
+    </joint>
+
+    <link name="prop_rl">
+      <pose>-0.34 0.31 0 0 0 0</pose>
+      <inertial>
+        <mass>0.001</mass>
+        <inertia><ixx>1e-6</ixx><iyy>1e-6</iyy><izz>1e-6</izz>
+          <ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia>
+      </inertial>
+      <visual name="hub">
+        <pose>0 0 0.1000 0 0 0</pose>
+        <geometry><cylinder><radius>0.018</radius><length>0.05</length></cylinder></geometry>
+        <material><ambient>0.1 0.1 0.12 1</ambient><diffuse>0.2 0.2 0.24 1</diffuse></material>
+      </visual>
+      <visual name="spinner">
+        <pose>0 0 0.1280 0 0 0</pose>
+        <geometry><sphere><radius>0.02</radius></sphere></geometry>
+        <material><ambient>0.7 0.7 0.1 1</ambient><diffuse>0.95 0.95 0.15 1</diffuse></material>
+      </visual>
+      <visual name="blade0">
+        <pose>0.0480 0.0000 0.1000 0.45 0 0.00000</pose>
+        <geometry><box><size>0.085 0.05 0.012</size></box></geometry>
+        <material><ambient>0.40 0.03 0.02 1</ambient><diffuse>0.92 0.11 0.07 1</diffuse><specular>0.45 0.40 0.40 1</specular></material>
+      </visual>
+      <visual name="blade1">
+        <pose>-0.0240 0.0416 0.1000 0.45 0 2.09440</pose>
+        <geometry><box><size>0.085 0.05 0.012</size></box></geometry>
+        <material><ambient>0.40 0.03 0.02 1</ambient><diffuse>0.92 0.11 0.07 1</diffuse><specular>0.45 0.40 0.40 1</specular></material>
+      </visual>
+      <visual name="blade2">
+        <pose>-0.0240 -0.0416 0.1000 0.45 0 4.18879</pose>
+        <geometry><box><size>0.085 0.05 0.012</size></box></geometry>
+        <material><ambient>0.40 0.03 0.02 1</ambient><diffuse>0.92 0.11 0.07 1</diffuse><specular>0.45 0.40 0.40 1</specular></material>
+      </visual>
+    </link>
+    <joint name="prop_rl_joint" type="revolute">
+      <parent>tilt_rl</parent>
+      <child>prop_rl</child>
+      <axis>
+        <xyz>0 0 1</xyz>
+        <limit><lower>-1e16</lower><upper>1e16</upper></limit>
+      </axis>
+    </joint>
+
+    <!-- rr nacelle. Propeller and duct sit 0.075 m FORWARD of the pivot,
+         not on it, so the mounting yoke lying on the tilt axis is never inside
+         the swept volume. Thrust is still applied at the pivot exactly: moving
+         a force along its own line of action does not change its moment. -->
+    <link name="tilt_rr">
+      <pose>-0.34 -0.31 0 0 0 0</pose>
+      <inertial>
+        <mass>0.01</mass>
+        <inertia><ixx>2e-5</ixx><iyy>2e-5</iyy><izz>2e-5</izz>
+          <ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia>
+      </inertial>
+      <visual name="pod">
+        <pose>0 0 0.01 0 0 0</pose>
+        <geometry><cylinder><radius>0.038</radius><length>0.06</length></cylinder></geometry>
+        <material><ambient>0.15 0.16 0.2 1</ambient><diffuse>0.3 0.32 0.38 1</diffuse></material>
+      </visual>
+      <visual name="duct00">
+        <pose>0.1000 0.0000 0.0850 0 0.14889 0.00000</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct01">
+        <pose>0.0924 0.0383 0.0850 0 0.14889 0.39270</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct02">
+        <pose>0.0707 0.0707 0.0850 0 0.14889 0.78540</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct03">
+        <pose>0.0383 0.0924 0.0850 0 0.14889 1.17810</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct04">
+        <pose>0.0000 0.1000 0.0850 0 0.14889 1.57080</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct05">
+        <pose>-0.0383 0.0924 0.0850 0 0.14889 1.96350</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct06">
+        <pose>-0.0707 0.0707 0.0850 0 0.14889 2.35619</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct07">
+        <pose>-0.0924 0.0383 0.0850 0 0.14889 2.74889</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct08">
+        <pose>-0.1000 0.0000 0.0850 0 0.14889 3.14159</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct09">
+        <pose>-0.0924 -0.0383 0.0850 0 0.14889 3.53429</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct10">
+        <pose>-0.0707 -0.0707 0.0850 0 0.14889 3.92699</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct11">
+        <pose>-0.0383 -0.0924 0.0850 0 0.14889 4.31969</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct12">
+        <pose>-0.0000 -0.1000 0.0850 0 0.14889 4.71239</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct13">
+        <pose>0.0383 -0.0924 0.0850 0 0.14889 5.10509</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct14">
+        <pose>0.0707 -0.0707 0.0850 0 0.14889 5.49779</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+      <visual name="duct15">
+        <pose>0.0924 -0.0383 0.0850 0 0.14889 5.89049</pose>
+        <geometry><box><size>0.010 0.0466 0.1618</size></box></geometry>
+        <material><ambient>0.0 0.0 0.0 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse><specular>0.15 0.15 0.15 1</specular></material>
+      </visual>
+
+      <!-- Propeller wash. Emits along the emitter's +x, rotated to point down
+           the nacelle's -z, so bubbles stream out the back of the duct and
+           swing round with the nacelle as it tilts. Purely decorative: set
+           <emitting> false to switch it off. -->
+      <particle_emitter name="wash_rr" type="point">
+        <pose>0 0 -0.012 0 1.5707963 0</pose>
+        <emitting>true</emitting>
+        <size>0.03 0.03 0.03</size>
+        <particle_size>0.010 0.010 0.010</particle_size>
+        <lifetime>0.35</lifetime>
+        <rate>7</rate>
+        <min_velocity>0.25</min_velocity>
+        <max_velocity>0.45</max_velocity>
+        <scale_rate>0.1</scale_rate>
+        <color_start>0.85 0.95 1.0 0.85</color_start>
+        <color_end>0.75 0.9 1.0 0.0</color_end>
+      </particle_emitter>
+    </link>
+    <joint name="tilt_rr_joint" type="revolute">
+      <parent>base_link</parent>
+      <child>tilt_rr</child>
+      <axis>
+        <xyz>0 1 0</xyz>
+        <limit><lower>-4.0</lower><upper>4.0</upper><effort>200</effort><velocity>14.0</velocity></limit>
+        <dynamics><damping>0.05</damping></dynamics>
+      </axis>
+    </joint>
+
+    <link name="prop_rr">
+      <pose>-0.34 -0.31 0 0 0 0</pose>
+      <inertial>
+        <mass>0.001</mass>
+        <inertia><ixx>1e-6</ixx><iyy>1e-6</iyy><izz>1e-6</izz>
+          <ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia>
+      </inertial>
+      <visual name="hub">
+        <pose>0 0 0.1000 0 0 0</pose>
+        <geometry><cylinder><radius>0.018</radius><length>0.05</length></cylinder></geometry>
+        <material><ambient>0.1 0.1 0.12 1</ambient><diffuse>0.2 0.2 0.24 1</diffuse></material>
+      </visual>
+      <visual name="spinner">
+        <pose>0 0 0.1280 0 0 0</pose>
+        <geometry><sphere><radius>0.02</radius></sphere></geometry>
+        <material><ambient>0.7 0.7 0.1 1</ambient><diffuse>0.95 0.95 0.15 1</diffuse></material>
+      </visual>
+      <visual name="blade0">
+        <pose>0.0480 0.0000 0.1000 0.45 0 0.00000</pose>
+        <geometry><box><size>0.085 0.05 0.012</size></box></geometry>
+        <material><ambient>0.40 0.03 0.02 1</ambient><diffuse>0.92 0.11 0.07 1</diffuse><specular>0.45 0.40 0.40 1</specular></material>
+      </visual>
+      <visual name="blade1">
+        <pose>-0.0240 0.0416 0.1000 0.45 0 2.09440</pose>
+        <geometry><box><size>0.085 0.05 0.012</size></box></geometry>
+        <material><ambient>0.40 0.03 0.02 1</ambient><diffuse>0.92 0.11 0.07 1</diffuse><specular>0.45 0.40 0.40 1</specular></material>
+      </visual>
+      <visual name="blade2">
+        <pose>-0.0240 -0.0416 0.1000 0.45 0 4.18879</pose>
+        <geometry><box><size>0.085 0.05 0.012</size></box></geometry>
+        <material><ambient>0.40 0.03 0.02 1</ambient><diffuse>0.92 0.11 0.07 1</diffuse><specular>0.45 0.40 0.40 1</specular></material>
+      </visual>
+    </link>
+    <joint name="prop_rr_joint" type="revolute">
+      <parent>tilt_rr</parent>
+      <child>prop_rr</child>
+      <axis>
+        <xyz>0 0 1</xyz>
+        <limit><lower>-1e16</lower><upper>1e16</upper></limit>
+      </axis>
+    </joint>
+
+    <!-- Fossen linear + quadratic drag and added mass. The quadratic terms use
+         the <xUabsU> spelling, not <xUU>: <xUU> squares the velocity and drops
+         its sign, so drag pushes the vehicle along its own direction of travel
+         once a component goes negative, which diverges within seconds. -->
+    <plugin filename="gz-sim-hydrodynamics-system"
+            name="gz::sim::systems::Hydrodynamics">
+      <link_name>base_link</link_name>
+      <xDotU>-5.0</xDotU>
+      <yDotV>-8.0</yDotV>
+      <zDotW>-8.0</zDotW>
+      <kDotP>-0.05</kDotP>
+      <mDotQ>-0.05</mDotQ>
+      <nDotR>-0.05</nDotR>
+      <xU>-15.0</xU>
+      <xUabsU>-20.0</xUabsU>
+      <yV>-20.0</yV>
+      <yVabsV>-30.0</yVabsV>
+      <zW>-20.0</zW>
+      <zWabsW>-30.0</zWabsW>
+      <kP>-2.0</kP>
+      <kPabsP>-2.0</kPabsP>
+      <mQ>-2.0</mQ>
+      <mQabsQ>-2.0</mQabsQ>
+      <nR>-2.0</nR>
+      <nRabsR>-2.0</nRabsR>
+    </plugin>
+
+    <plugin filename="gz-sim-thruster-system" name="gz::sim::systems::Thruster">
+      <namespace>tilt_auv</namespace>
+      <joint_name>prop_fl_joint</joint_name>
+      <use_angvel_cmd>false</use_angvel_cmd>
+      <velocity_control>true</velocity_control>
+      <fluid_density>1000</fluid_density>
+      <propeller_diameter>0.2</propeller_diameter>
+      <thrust_coefficient>0.02</thrust_coefficient>
+      <max_thrust_cmd>25</max_thrust_cmd>
+      <min_thrust_cmd>-25</min_thrust_cmd>
+    </plugin>
+
+    <plugin filename="gz-sim-thruster-system" name="gz::sim::systems::Thruster">
+      <namespace>tilt_auv</namespace>
+      <joint_name>prop_fr_joint</joint_name>
+      <use_angvel_cmd>false</use_angvel_cmd>
+      <velocity_control>true</velocity_control>
+      <fluid_density>1000</fluid_density>
+      <propeller_diameter>0.2</propeller_diameter>
+      <thrust_coefficient>0.02</thrust_coefficient>
+      <max_thrust_cmd>25</max_thrust_cmd>
+      <min_thrust_cmd>-25</min_thrust_cmd>
+    </plugin>
+
+    <plugin filename="gz-sim-thruster-system" name="gz::sim::systems::Thruster">
+      <namespace>tilt_auv</namespace>
+      <joint_name>prop_rl_joint</joint_name>
+      <use_angvel_cmd>false</use_angvel_cmd>
+      <velocity_control>true</velocity_control>
+      <fluid_density>1000</fluid_density>
+      <propeller_diameter>0.2</propeller_diameter>
+      <thrust_coefficient>0.02</thrust_coefficient>
+      <max_thrust_cmd>25</max_thrust_cmd>
+      <min_thrust_cmd>-25</min_thrust_cmd>
+    </plugin>
+
+    <plugin filename="gz-sim-thruster-system" name="gz::sim::systems::Thruster">
+      <namespace>tilt_auv</namespace>
+      <joint_name>prop_rr_joint</joint_name>
+      <use_angvel_cmd>false</use_angvel_cmd>
+      <velocity_control>true</velocity_control>
+      <fluid_density>1000</fluid_density>
+      <propeller_diameter>0.2</propeller_diameter>
+      <thrust_coefficient>0.02</thrust_coefficient>
+      <max_thrust_cmd>25</max_thrust_cmd>
+      <min_thrust_cmd>-25</min_thrust_cmd>
+    </plugin>
+
+    <!-- Nacelle servos. use_velocity_commands drives the joint velocity
+         directly instead of running a force PID, which is far better behaved
+         on a link this light. cmd_max 11.0 rad/s is the slew limit, about
+         630 deg/s, comfortably above the 8.0 rad/s the allocator commands. -->
+
+    <plugin filename="gz-sim-joint-position-controller-system"
+            name="gz::sim::systems::JointPositionController">
+      <joint_name>tilt_fl_joint</joint_name>
+      <topic>/model/tilt_auv/joint/tilt_fl_joint/cmd_pos</topic>
+      <use_velocity_commands>true</use_velocity_commands>
+      <p_gain>6.0</p_gain>
+      <cmd_max>11.0</cmd_max>
+      <cmd_min>-11.0</cmd_min>
+    </plugin>
+
+    <plugin filename="gz-sim-joint-position-controller-system"
+            name="gz::sim::systems::JointPositionController">
+      <joint_name>tilt_fr_joint</joint_name>
+      <topic>/model/tilt_auv/joint/tilt_fr_joint/cmd_pos</topic>
+      <use_velocity_commands>true</use_velocity_commands>
+      <p_gain>6.0</p_gain>
+      <cmd_max>11.0</cmd_max>
+      <cmd_min>-11.0</cmd_min>
+    </plugin>
+
+    <plugin filename="gz-sim-joint-position-controller-system"
+            name="gz::sim::systems::JointPositionController">
+      <joint_name>tilt_rl_joint</joint_name>
+      <topic>/model/tilt_auv/joint/tilt_rl_joint/cmd_pos</topic>
+      <use_velocity_commands>true</use_velocity_commands>
+      <p_gain>6.0</p_gain>
+      <cmd_max>11.0</cmd_max>
+      <cmd_min>-11.0</cmd_min>
+    </plugin>
+
+    <plugin filename="gz-sim-joint-position-controller-system"
+            name="gz::sim::systems::JointPositionController">
+      <joint_name>tilt_rr_joint</joint_name>
+      <topic>/model/tilt_auv/joint/tilt_rr_joint/cmd_pos</topic>
+      <use_velocity_commands>true</use_velocity_commands>
+      <p_gain>6.0</p_gain>
+      <cmd_max>11.0</cmd_max>
+      <cmd_min>-11.0</cmd_min>
+    </plugin>
+
+    <plugin filename="gz-sim-odometry-publisher-system"
+            name="gz::sim::systems::OdometryPublisher">
+      <odom_frame>odom</odom_frame>
+      <robot_base_frame>base_link</robot_base_frame>
+      <dimensions>3</dimensions>
+      <odom_publish_frequency>30</odom_publish_frequency>
+    </plugin>
+
+  </model>
+</sdf>

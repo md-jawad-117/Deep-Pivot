@@ -1,0 +1,18 @@
+# colcon build products
+build/
+install/
+log/
+
+# nested workspace, created by running colcon from inside the package
+src/*/build/
+src/*/install/
+src/*/log/
+
+__pycache__/
+*.pyc
+*.zip
+
+# generated telemetry
+run.csv
+dive_map.html
+runs/

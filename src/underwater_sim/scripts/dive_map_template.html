@@ -1,0 +1,591 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Where the AUV actually went</title>
+<style>
+  :root{
+    --bg:#0b1416; --panel:#111e21; --line:#1e3237; --ink:#e6f2f4;
+    --dim:#8fa9ae; --accent:#38d0e0; --amber:#ff8a1e; --bad:#ff4d5e;
+    --warn:#ffd23f; --good:#4ade80;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font:14px/1.5 ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 20px 60px}
+  header{margin-bottom:22px}
+  .eyebrow{color:var(--dim);font-size:12px;letter-spacing:.14em;
+           text-transform:uppercase}
+  h1{margin:.25em 0 .1em;font-size:29px;letter-spacing:-.01em}
+  .sub{color:var(--dim);max-width:70ch}
+  .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+         gap:10px;margin:20px 0}
+  .tile{background:var(--panel);border:1px solid var(--line);border-radius:10px;
+        padding:11px 13px}
+  .tile .k{display:block;color:var(--dim);font-size:11px;letter-spacing:.08em;
+           text-transform:uppercase}
+  .tile .v{font-size:21px;font-variant-numeric:tabular-nums}
+  .tile .u{color:var(--dim);font-size:12px;margin-left:3px}
+  .tile.bad .v{color:var(--bad)} .tile.good .v{color:var(--good)}
+  .tile.warn .v{color:var(--warn)}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;
+         margin-bottom:18px;overflow:hidden}
+  .panel-head{display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+              padding:12px 15px;border-bottom:1px solid var(--line)}
+  h2{margin:0;font-size:15px;font-weight:600}
+  .hint{color:var(--dim);font-size:12px}
+  .legend{display:flex;gap:13px;flex-wrap:wrap;margin-left:auto;
+          color:var(--dim);font-size:12px}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;
+            margin-right:5px;vertical-align:-1px}
+  canvas{display:block;width:100%}
+  #view{height:520px;cursor:grab;touch-action:none}
+  #view:active{cursor:grabbing}
+  .charts{display:grid;grid-template-columns:1fr;gap:0}
+  .chart-wrap{padding:8px 6px 2px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);
+        white-space:nowrap}
+  th{color:var(--dim);font-weight:500;font-size:11px;letter-spacing:.08em;
+     text-transform:uppercase}
+  tbody tr{cursor:pointer}
+  tbody tr:hover{background:#16272b}
+  .tbl-scroll{max-height:300px;overflow:auto}
+  .pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:11px;
+        border:1px solid}
+  .k-arrival{color:var(--good);border-color:#1d5c3a;background:#0f2a1d}
+  .k-skipped{color:var(--bad);border-color:#5c1d24;background:#2a0f13}
+  .k-nearmiss{color:var(--warn);border-color:#5c4a1d;background:#2a230f}
+  .k-saturated{color:var(--amber);border-color:#5c3a1d;background:#2a1a0f}
+  .k-attitude{color:var(--accent);border-color:#1d4a5c;background:#0f232a}
+  .k-cutshort{color:var(--dim);border-color:#2b4046;background:#142326}
+  .empty{padding:22px 15px;color:var(--dim)}
+  .btn{background:#16272b;border:1px solid var(--line);color:var(--ink);
+       border-radius:7px;padding:5px 11px;font-size:12px;cursor:pointer}
+  .btn:hover{border-color:var(--accent)}
+  code{background:#16272b;padding:1px 5px;border-radius:4px;font-size:12px}
+  #scrub{flex:1;min-width:120px;accent-color:var(--accent);cursor:pointer}
+  #speed{min-width:44px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">underwater_sim · ground-truth telemetry</div>
+    <h1>Where the AUV actually went</h1>
+    <p class="sub">Every sample is Gazebo ground truth, not the vehicle's own
+    estimate. Drag to orbit, scroll to zoom. Click any event to fly there, or
+    hover a timeline to scrub the marker along the path.</p>
+  </header>
+
+  <div class="tiles" id="tiles"></div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>The pool, and the route through it</h2>
+      <div class="legend">
+        <span><i style="background:#4cc9f0"></i>shallow</span>
+        <span><i style="background:#3a0ca3"></i>deep</span>
+        <span><i style="background:var(--amber)"></i>pillar</span>
+        <span><i style="background:var(--good)"></i>waypoint</span>
+      </div>
+      <button class="btn" id="play">&#9654; play</button>
+      <button class="btn" id="speed">1&times;</button>
+      <input type="range" id="scrub" min="0" max="1000" value="0" step="1">
+      <button class="btn" id="reset">reset view</button>
+    </div>
+    <canvas id="view"></canvas>
+    <div class="panel-head" style="border-bottom:none;border-top:1px solid var(--line)">
+      <span class="hint" id="cursorInfo">&nbsp;</span>
+    </div>
+  </div>
+
+  <div class="panel charts">
+    <div class="panel-head">
+      <h2>Depth over the mission</h2>
+      <div class="legend">
+        <span><i style="background:var(--accent)"></i>actual</span>
+        <span><i style="background:var(--dim)"></i>commanded</span>
+      </div>
+    </div>
+    <div class="chart-wrap"><canvas id="depth" height="150"></canvas></div>
+  </div>
+
+  <div class="panel charts">
+    <div class="panel-head">
+      <h2>Nacelle angles &mdash; the tilt-rotor in one picture</h2>
+      <span class="hint">0&deg; vertical (heave) &middot; 90&deg; forward (surge)
+        &middot; opposite signs left and right means a turn</span>
+      <div class="legend">
+        <span><i style="background:#ff8a1e"></i>FL</span>
+        <span><i style="background:#4ade80"></i>FR</span>
+        <span><i style="background:#38d0e0"></i>RL</span>
+        <span><i style="background:#c77dff"></i>RR</span>
+      </div>
+    </div>
+    <div class="chart-wrap"><canvas id="tilt" height="170"></canvas></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><h2>What happened</h2>
+      <span class="hint">click a row to fly the view to it</span></div>
+    <div class="tbl-scroll"><table id="events"></table></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><h2>Leg by leg</h2></div>
+    <div class="tbl-scroll"><table id="legs"></table></div>
+  </div>
+</div>
+
+<script id="data" type="application/json">__DATA__</script>
+<script>
+"use strict";
+const D = JSON.parse(document.getElementById('data').textContent);
+const P = D.pool, S = D.stats;
+
+/* ---------- summary tiles ---------- */
+const tiles = [
+  ['legs flown', S.legs, '', ''],
+  ['reached', S.reached, 'of ' + S.legs, S.skipped ? 'warn' : 'good'],
+  ['given up on', S.skipped, '', S.skipped ? 'bad' : 'good'],
+  ['mean leg', S.meanLeg, 's', ''],
+  ['arrival', S.meanAccuracy, 'm', ''],
+  ['path / straight', S.meanRatio, '', ''],
+  ['closest pillar', S.minClearance, 'm',
+   S.minClearance < S.hullHalfWidth ? 'bad' :
+   (S.minClearance < 0.6 ? 'warn' : 'good')],
+  ['depth used', S.depthMin + ' to ' + S.depthMax, 'm', ''],
+  ['mean speed', S.meanSpeed, 'm/s', ''],
+  ['saturated', S.satPercent, '% of time', S.satPercent > 25 ? 'warn' : ''],
+  ['distance', S.travelled, 'm', ''],
+  ['duration', S.duration, 's', ''],
+];
+document.getElementById('tiles').innerHTML = tiles.map(
+  ([k, v, u, cls]) => `<div class="tile ${cls}"><span class="k">${k}</span>
+    <span class="v">${v}</span><span class="u">${u}</span></div>`).join('');
+
+/* ---------- 3D view ---------- */
+const cv = document.getElementById('view'), cx = cv.getContext('2d');
+const CENTRE = [(P.xmin + P.xmax) / 2, (P.ymin + P.ymax) / 2,
+                (P.zfloor + P.zsurface) / 2];
+const HOME = {az: -0.9, el: 0.62, dist: 34};
+let cam = Object.assign({}, HOME);
+let cursor = null;                       // index into D.path
+const T0 = D.path[0][4], T1 = D.path[D.path.length - 1][4];
+
+function resize() {
+  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  cv.width = r.width * dpr; cv.height = r.height * dpr;
+  cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  cv.W = r.width; cv.H = r.height;
+}
+
+/* Right-handed world (x forward, y left, z up) onto the canvas. Returns
+   null-ish depth for painter sorting. */
+let CA = 1, SA = 0, CE = 1, SE = 0;
+function camTrig() {
+  CA = Math.cos(cam.az); SA = Math.sin(cam.az);
+  CE = Math.cos(cam.el); SE = Math.sin(cam.el);
+}
+function proj(p) {
+  const dx = p[0] - CENTRE[0], dy = p[1] - CENTRE[1], dz = p[2] - CENTRE[2];
+  const ca = CA, sa = SA, ce = CE, se = SE;
+  const rx = dx * ca + dy * sa;
+  const ry = -dx * sa + dy * ca;
+  const rz = dz;
+  const ey = ry * ce - rz * se;          // into the screen
+  const ez = ry * se + rz * ce;          // up
+  const depth = cam.dist + ey;
+  const f = (cv.H * 0.82) / Math.max(depth, 1.2);
+  return [cv.W / 2 + rx * f, cv.H / 2 - ez * f, depth];
+}
+
+function depthColour(z) {               // shallow -> deep
+  const t = Math.min(1, Math.max(0, (P.zsurface - z) / (P.zsurface - P.zfloor)));
+  const c = [[76, 201, 240], [67, 97, 238], [58, 12, 163]];
+  const i = t < 0.5 ? 0 : 1, f = t < 0.5 ? t * 2 : (t - 0.5) * 2;
+  const a = c[i], b = c[i + 1];
+  return `rgb(${Math.round(a[0] + (b[0] - a[0]) * f)},
+              ${Math.round(a[1] + (b[1] - a[1]) * f)},
+              ${Math.round(a[2] + (b[2] - a[2]) * f)})`;
+}
+
+function line(a, b, style, w) {
+  const pa = proj(a), pb = proj(b);
+  if (pa[2] < 0.4 || pb[2] < 0.4) return;
+  cx.strokeStyle = style; cx.lineWidth = w || 1;
+  cx.beginPath(); cx.moveTo(pa[0], pa[1]); cx.lineTo(pb[0], pb[1]); cx.stroke();
+}
+
+function drawFloor() {
+  const z = P.zfloor;
+  cx.fillStyle = '#16262b';
+  const q = [[P.xmin, P.ymin, z], [P.xmax, P.ymin, z],
+             [P.xmax, P.ymax, z], [P.xmin, P.ymax, z]].map(proj);
+  cx.beginPath(); cx.moveTo(q[0][0], q[0][1]);
+  for (let i = 1; i < 4; i++) cx.lineTo(q[i][0], q[i][1]);
+  cx.closePath(); cx.fill();
+  for (const y of D.lanes)
+    line([P.xmin + 1, y, z], [P.xmax - 1, y, z], 'rgba(120,160,175,.30)', 1);
+  for (const x of D.cross)
+    line([x, P.ymin + 1, z], [x, P.ymax - 1, z], 'rgba(120,160,175,.16)', 1);
+}
+
+function drawWalls() {
+  const c = 'rgba(120,170,185,.35)';
+  const corners = [[P.xmin, P.ymin], [P.xmax, P.ymin],
+                   [P.xmax, P.ymax], [P.xmin, P.ymax]];
+  for (let i = 0; i < 4; i++) {
+    const a = corners[i], b = corners[(i + 1) % 4];
+    line([a[0], a[1], P.zfloor], [b[0], b[1], P.zfloor], c, 1.4);
+    line([a[0], a[1], P.zsurface], [b[0], b[1], P.zsurface], c, 1.4);
+    line([a[0], a[1], P.zfloor], [a[0], a[1], P.zsurface], c, 1);
+  }
+}
+
+function drawPillar(p) {
+  const N = 18, ring = t => {
+    const o = [];
+    for (let i = 0; i <= N; i++) {
+      const a = i / N * Math.PI * 2;
+      o.push([p.x + p.r * Math.cos(a), p.y + p.r * Math.sin(a), t]);
+    }
+    return o;
+  };
+  const lo = ring(p.bottom).map(proj), hi = ring(p.top).map(proj);
+  cx.fillStyle = 'rgba(255,138,30,.20)';
+  cx.strokeStyle = 'rgba(255,138,30,.85)'; cx.lineWidth = 1.2;
+  for (let i = 0; i < N; i++) {
+    cx.beginPath();
+    cx.moveTo(lo[i][0], lo[i][1]); cx.lineTo(lo[i + 1][0], lo[i + 1][1]);
+    cx.lineTo(hi[i + 1][0], hi[i + 1][1]); cx.lineTo(hi[i][0], hi[i][1]);
+    cx.closePath(); cx.fill();
+  }
+  cx.beginPath();
+  hi.forEach((q, i) => i ? cx.lineTo(q[0], q[1]) : cx.moveTo(q[0], q[1]));
+  cx.stroke();
+  // the two hi-vis bands, so depth is readable against the pillar
+  for (const bz of [-1.0, -3.0]) {
+    const r = ring(bz).map(proj);
+    cx.strokeStyle = 'rgba(255,210,63,.9)'; cx.lineWidth = 2.4;
+    cx.beginPath();
+    r.forEach((q, i) => i ? cx.lineTo(q[0], q[1]) : cx.moveTo(q[0], q[1]));
+    cx.stroke();
+  }
+}
+
+const BANDS = 16;
+function bandOf(z) {
+  const t = (P.zsurface - z) / (P.zsurface - P.zfloor);
+  return Math.max(0, Math.min(BANDS - 1, Math.floor(t * BANDS)));
+}
+const BAND_COLOUR = Array.from({length: BANDS}, (_, b) =>
+  depthColour(P.zsurface - (b + 0.5) / BANDS * (P.zsurface - P.zfloor)));
+
+function drawPath() {
+  // Grouped into depth bands and stroked once per band. Per-segment strokes
+  // meant 6000+ path objects every frame, which playback could not sustain.
+  const pts = D.path;
+  cx.lineWidth = 2.1; cx.lineCap = 'round';
+  let band = -1, open = false;
+  for (let i = 1; i < pts.length; i++) {
+    const b = bandOf(pts[i][2]);
+    const a = proj(pts[i - 1]), q = proj(pts[i]);
+    if (a[2] < 0.4 || q[2] < 0.4) continue;
+    if (b !== band) {
+      if (open) { cx.strokeStyle = BAND_COLOUR[band]; cx.stroke(); }
+      cx.beginPath(); cx.moveTo(a[0], a[1]); band = b; open = true;
+    }
+    cx.lineTo(q[0], q[1]);
+  }
+  if (open) { cx.strokeStyle = BAND_COLOUR[band]; cx.stroke(); }
+  // drop lines to the floor every so often, to read height
+  cx.lineWidth = 1;
+  for (let i = 0; i < pts.length; i += Math.max(1, Math.floor(pts.length / 90))) {
+    line(pts[i], [pts[i][0], pts[i][1], P.zfloor], 'rgba(120,160,175,.13)', 1);
+  }
+}
+
+function drawWaypoints() {
+  D.legs.forEach(l => {
+    const p = proj(l.goal);
+    if (p[2] < 0.4) return;
+    const r = Math.max(3.5, 46 / p[2]);
+    cx.beginPath(); cx.arc(p[0], p[1], r, 0, 7);
+    cx.fillStyle = l.reached ? 'rgba(74,222,128,.30)' : 'rgba(255,77,94,.30)';
+    cx.fill();
+    cx.strokeStyle = l.reached ? '#4ade80' : '#ff4d5e'; cx.lineWidth = 1.6;
+    cx.stroke();
+    cx.fillStyle = '#e6f2f4'; cx.font = '600 10px ui-sans-serif';
+    cx.textAlign = 'center'; cx.textBaseline = 'middle';
+    cx.fillText(l.i, p[0], p[1]);
+  });
+}
+
+function drawCursor() {
+  if (cursor == null) return;
+  const q = D.path[cursor];
+
+  // A short bright trail, so during playback you can see where it just came
+  // from without losing the whole route.
+  cx.strokeStyle = 'rgba(255,255,255,.75)'; cx.lineWidth = 3; cx.beginPath();
+  let started = false;
+  for (let i = Math.max(0, cursor - 70); i <= cursor; i++) {
+    const s = proj(D.path[i]);
+    if (s[2] < 0.4) continue;
+    started ? cx.lineTo(s[0], s[1]) : (cx.moveTo(s[0], s[1]), started = true);
+  }
+  if (started) cx.stroke();
+
+  const p = proj(q);
+  if (p[2] < 0.4) return;
+  const yaw = q[5] || 0;
+  const nose = proj([q[0] + Math.cos(yaw) * 1.1, q[1] + Math.sin(yaw) * 1.1, q[2]]);
+  cx.strokeStyle = '#fff'; cx.lineWidth = 2.4;
+  cx.beginPath(); cx.moveTo(p[0], p[1]); cx.lineTo(nose[0], nose[1]); cx.stroke();
+  cx.beginPath(); cx.arc(nose[0], nose[1], 3, 0, 7);
+  cx.fillStyle = '#fff'; cx.fill();
+  cx.beginPath(); cx.arc(p[0], p[1], 6.5, 0, 7);
+  cx.fillStyle = '#fff'; cx.fill();
+  cx.strokeStyle = '#0b1416'; cx.lineWidth = 2.2; cx.stroke();
+
+  document.getElementById('cursorInfo').textContent =
+    `t = ${q[4].toFixed(1)} s of ${T1.toFixed(0)}   ·   x ${q[0].toFixed(2)}` +
+    `  y ${q[1].toFixed(2)}  depth ${q[2].toFixed(2)} m   ·   ` +
+    `speed ${q[3].toFixed(2)} m/s   ·   heading ${(yaw * 57.2958).toFixed(0)}\u00b0`;
+}
+
+function draw() {
+  camTrig();
+  cx.clearRect(0, 0, cv.W, cv.H);
+  drawFloor();
+  drawWalls();
+  D.pillars.slice()
+    .sort((a, b) => proj([b.x, b.y, 0])[2] - proj([a.x, a.y, 0])[2])
+    .forEach(drawPillar);
+  drawPath();
+  drawWaypoints();
+  drawCursor();
+}
+
+/* ---------- orbit controls ---------- */
+let drag = null;
+cv.addEventListener('pointerdown', e => {
+  drag = {x: e.clientX, y: e.clientY}; cv.setPointerCapture(e.pointerId);
+});
+cv.addEventListener('pointermove', e => {
+  if (!drag) return;
+  cam.az += (e.clientX - drag.x) * 0.007;
+  cam.el = Math.max(-0.2, Math.min(1.45, cam.el + (e.clientY - drag.y) * 0.006));
+  drag = {x: e.clientX, y: e.clientY};
+  draw();
+});
+addEventListener('pointerup', () => { drag = null; });
+cv.addEventListener('wheel', e => {
+  e.preventDefault();
+  cam.dist = Math.max(8, Math.min(90, cam.dist * (1 + Math.sign(e.deltaY) * 0.11)));
+  draw();
+}, {passive: false});
+document.getElementById('reset').onclick = () => {
+  cam = Object.assign({}, HOME); draw();
+};
+
+/* ---------- timelines ---------- */
+function chart(id, sets, yLabel, yMin, yMax, zeroLine) {
+  const c = document.getElementById(id), g = c.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  // Remember the intended CSS height once. Reading it back off the canvas
+  // each redraw compounds the device-pixel scaling and the chart grows
+  // without bound.
+  if (!c._cssH) c._cssH = +(c.getAttribute('height') || 150);
+  const W = c.getBoundingClientRect().width, H = c._cssH;
+  c.style.height = H + 'px';
+  c.width = W * dpr; c.height = H * dpr;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const L = 46, R = 10, T = 10, B = 22;
+  const t0 = D.series[0][0], t1 = D.series[D.series.length - 1][0];
+  const X = t => L + (t - t0) / Math.max(t1 - t0, 1e-6) * (W - L - R);
+  const Y = v => T + (yMax - v) / (yMax - yMin) * (H - T - B);
+  g.clearRect(0, 0, W, H);
+
+  g.strokeStyle = '#1e3237'; g.lineWidth = 1;
+  g.fillStyle = '#8fa9ae'; g.font = '10px ui-sans-serif';
+  for (let k = 0; k <= 4; k++) {
+    const v = yMin + (yMax - yMin) * k / 4, y = Y(v);
+    g.beginPath(); g.moveTo(L, y); g.lineTo(W - R, y); g.stroke();
+    g.textAlign = 'right'; g.textBaseline = 'middle';
+    g.fillText(v.toFixed(v % 1 ? 1 : 0), L - 6, y);
+  }
+  if (zeroLine) {
+    g.strokeStyle = '#2c4a52'; g.setLineDash([3, 3]);
+    g.beginPath(); g.moveTo(L, Y(0)); g.lineTo(W - R, Y(0)); g.stroke();
+    g.setLineDash([]);
+  }
+  g.textAlign = 'center'; g.textBaseline = 'top';
+  for (let k = 0; k <= 5; k++) {
+    const t = t0 + (t1 - t0) * k / 5;
+    g.fillText(t.toFixed(0) + 's', X(t), H - B + 5);
+  }
+  g.fillStyle = '#8fa9ae'; g.textAlign = 'left';
+  g.fillText(yLabel, L, 0);
+
+  sets.forEach(s => {
+    g.strokeStyle = s.colour; g.lineWidth = s.width || 1.6;
+    if (s.dash) g.setLineDash(s.dash);
+    g.beginPath();
+    D.series.forEach((row, i) => {
+      const v = row[s.col];
+      if (v == null || !isFinite(v)) { i = 0; return; }
+      const px = X(row[0]), py = Y(v);
+      i ? g.lineTo(px, py) : g.moveTo(px, py);
+    });
+    g.stroke(); g.setLineDash([]);
+  });
+
+  c._t0 = t0; c._t1 = t1; c._L = L; c._R = R; c._W = W;
+
+  if (cursorT != null) {
+    g.strokeStyle = '#ffffff88'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(X(cursorT), T); g.lineTo(X(cursorT), H - B); g.stroke();
+  }
+}
+
+let cursorT = null;
+const zs = D.series.map(r => r[1]).filter(v => v != null && isFinite(v));
+const depthLo = Math.floor(Math.min(P.zfloor, Math.min(...zs)));
+const depthHi = Math.ceil(Math.max(0, Math.max(...zs)));
+
+function drawCharts() {
+  chart('depth',
+        [{col: 2, colour: '#8fa9ae', width: 1.2, dash: [4, 3]},
+         {col: 1, colour: '#38d0e0'}],
+        'depth (m)', depthLo, depthHi, false);
+  chart('tilt',
+        [{col: 3, colour: '#ff8a1e'}, {col: 4, colour: '#4ade80'},
+         {col: 5, colour: '#38d0e0'}, {col: 6, colour: '#c77dff'}],
+        'nacelle angle (deg)', -180, 180, true);
+}
+
+/* Playback advances by wall-clock time, so 1x is true to life rather than
+   "some number of samples per frame", which changes meaning with the sample
+   rate and the length of the run. */
+const scrub = document.getElementById('scrub');
+const playBtn = document.getElementById('play');
+const speedBtn = document.getElementById('speed');
+const SPEEDS = [1, 2, 4, 8];
+let speedIdx = 0, playing = false, lastFrame = 0;
+
+function indexAt(t) {                    // walk from the current index
+  let i = cursor == null ? 0 : cursor;
+  if (D.path[i][4] > t) i = 0;
+  while (i + 1 < D.path.length && D.path[i + 1][4] <= t) i++;
+  return i;
+}
+
+function setTime(t, fromScrub) {
+  cursorT = Math.max(T0, Math.min(T1, t));
+  cursor = indexAt(cursorT);
+  if (!fromScrub) {
+    scrub.value = Math.round((cursorT - T0) / Math.max(T1 - T0, 1e-6) * 1000);
+  }
+  draw(); drawCharts();
+}
+
+function scrubFrom(c, clientX) {
+  const r = c.getBoundingClientRect();
+  const frac = (clientX - r.left - c._L) / (c._W - c._L - c._R);
+  setTime(c._t0 + Math.max(0, Math.min(1, frac)) * (c._t1 - c._t0));
+}
+
+scrub.addEventListener('input', () => {
+  setTime(T0 + scrub.value / 1000 * (T1 - T0), true);
+});
+
+function tick(now) {
+  if (!playing) return;
+  const dt = lastFrame ? (now - lastFrame) / 1000 : 0;
+  lastFrame = now;
+  let t = (cursorT == null ? T0 : cursorT) + dt * SPEEDS[speedIdx];
+  if (t >= T1) { t = T0; }             // loop
+  setTime(t);
+  requestAnimationFrame(tick);
+}
+
+function setPlaying(on) {
+  playing = on;
+  playBtn.innerHTML = on ? '&#10073;&#10073; pause' : '&#9654; play';
+  if (on) {
+    if (cursorT == null || cursorT >= T1 - 0.05) cursorT = T0;
+    lastFrame = 0;
+    requestAnimationFrame(tick);
+  }
+}
+
+playBtn.onclick = () => setPlaying(!playing);
+speedBtn.onclick = () => {
+  speedIdx = (speedIdx + 1) % SPEEDS.length;
+  speedBtn.innerHTML = SPEEDS[speedIdx] + '&times;';
+};
+addEventListener('keydown', e => {
+  if (e.code === 'Space' && e.target.tagName !== 'INPUT') {
+    e.preventDefault(); setPlaying(!playing);
+  }
+});
+['depth', 'tilt'].forEach(id => {
+  const c = document.getElementById(id);
+  c.addEventListener('pointermove', e => scrubFrom(c, e.clientX));
+});
+
+/* ---------- tables ---------- */
+const ev = document.getElementById('events');
+if (!D.events.length) {
+  ev.outerHTML = '<div class="empty">Nothing worth flagging: every leg ' +
+    'reached, no near misses, no saturation.</div>';
+} else {
+  ev.innerHTML =
+    '<thead><tr><th>t</th><th>what</th><th>for</th><th>where</th>' +
+    '<th>detail</th></tr></thead><tbody>' +
+    D.events.map(e => `<tr data-t="${e.t}" data-x="${e.x}" data-y="${e.y}">
+      <td>${e.t.toFixed(1)}s</td>
+      <td><span class="pill k-${e.kind}">${e.kind}</span></td>
+      <td>${e.dur.toFixed(1)}s</td>
+      <td>${e.x.toFixed(1)}, ${e.y.toFixed(1)}, ${e.z.toFixed(1)}</td>
+      <td>${e.note}</td></tr>`).join('') + '</tbody>';
+  ev.querySelectorAll('tbody tr').forEach(tr => {
+    tr.onclick = () => {
+      setPlaying(false);
+      cam.dist = 18;
+      setTime(+tr.dataset.t);
+      document.getElementById('view').scrollIntoView(
+        {behavior: 'smooth', block: 'center'});
+    };
+  });
+}
+
+document.getElementById('legs').innerHTML =
+  '<thead><tr><th>#</th><th>goal</th><th>took</th><th>straight</th>' +
+  '<th>flown</th><th>ratio</th><th>depth change</th><th>arrived</th>' +
+  '</tr></thead><tbody>' +
+  D.legs.map(l => `<tr>
+    <td>${l.i}</td>
+    <td>${l.goal[0].toFixed(1)}, ${l.goal[1].toFixed(1)}, ${l.goal[2].toFixed(1)}</td>
+    <td>${l.dur.toFixed(0)}s</td>
+    <td>${l.straight.toFixed(1)} m</td>
+    <td>${l.path.toFixed(1)} m</td>
+    <td>${l.ratio.toFixed(2)}</td>
+    <td>${l.dz > 0 ? '+' : ''}${l.dz.toFixed(2)} m</td>
+    <td><span class="pill k-${l.reached ? 'arrival' :
+        (l.truncated ? 'cutshort' : 'skipped')}">
+      ${l.reached ? l.accuracy.toFixed(2) + ' m' :
+        (l.truncated ? 'cut short' : 'gave up')}</span></td>
+  </tr>`).join('') + '</tbody>';
+
+/* ---------- go ---------- */
+function redraw() { resize(); draw(); drawCharts(); }
+addEventListener('resize', redraw);
+redraw();
+</script>
+</body>
+</html>

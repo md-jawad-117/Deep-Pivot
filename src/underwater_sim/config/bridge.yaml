@@ -1,0 +1,61 @@
+# ros_gz_bridge topic map for underwater_sim (tilt_auv).
+
+- ros_topic_name: "/clock"
+  gz_topic_name: "/clock"
+  ros_type_name: "rosgraph_msgs/msg/Clock"
+  gz_type_name: "gz.msgs.Clock"
+  direction: GZ_TO_ROS
+
+- ros_topic_name: "/model/tilt_auv/odometry"
+  gz_topic_name: "/model/tilt_auv/odometry"
+  ros_type_name: "nav_msgs/msg/Odometry"
+  gz_type_name: "gz.msgs.Odometry"
+  direction: GZ_TO_ROS
+
+- ros_topic_name: "/model/tilt_auv/joint/prop_fl_joint/cmd_thrust"
+  gz_topic_name: "/model/tilt_auv/joint/prop_fl_joint/cmd_thrust"
+  ros_type_name: "std_msgs/msg/Float64"
+  gz_type_name: "gz.msgs.Double"
+  direction: ROS_TO_GZ
+
+- ros_topic_name: "/model/tilt_auv/joint/tilt_fl_joint/cmd_pos"
+  gz_topic_name: "/model/tilt_auv/joint/tilt_fl_joint/cmd_pos"
+  ros_type_name: "std_msgs/msg/Float64"
+  gz_type_name: "gz.msgs.Double"
+  direction: ROS_TO_GZ
+
+- ros_topic_name: "/model/tilt_auv/joint/prop_fr_joint/cmd_thrust"
+  gz_topic_name: "/model/tilt_auv/joint/prop_fr_joint/cmd_thrust"
+  ros_type_name: "std_msgs/msg/Float64"
+  gz_type_name: "gz.msgs.Double"
+  direction: ROS_TO_GZ
+
+- ros_topic_name: "/model/tilt_auv/joint/tilt_fr_joint/cmd_pos"
+  gz_topic_name: "/model/tilt_auv/joint/tilt_fr_joint/cmd_pos"
+  ros_type_name: "std_msgs/msg/Float64"
+  gz_type_name: "gz.msgs.Double"
+  direction: ROS_TO_GZ
+
+- ros_topic_name: "/model/tilt_auv/joint/prop_rl_joint/cmd_thrust"
+  gz_topic_name: "/model/tilt_auv/joint/prop_rl_joint/cmd_thrust"
+  ros_type_name: "std_msgs/msg/Float64"
+  gz_type_name: "gz.msgs.Double"
+  direction: ROS_TO_GZ
+
+- ros_topic_name: "/model/tilt_auv/joint/tilt_rl_joint/cmd_pos"
+  gz_topic_name: "/model/tilt_auv/joint/tilt_rl_joint/cmd_pos"
+  ros_type_name: "std_msgs/msg/Float64"
+  gz_type_name: "gz.msgs.Double"
+  direction: ROS_TO_GZ
+
+- ros_topic_name: "/model/tilt_auv/joint/prop_rr_joint/cmd_thrust"
+  gz_topic_name: "/model/tilt_auv/joint/prop_rr_joint/cmd_thrust"
+  ros_type_name: "std_msgs/msg/Float64"
+  gz_type_name: "gz.msgs.Double"
+  direction: ROS_TO_GZ
+
+- ros_topic_name: "/model/tilt_auv/joint/tilt_rr_joint/cmd_pos"
+  gz_topic_name: "/model/tilt_auv/joint/tilt_rr_joint/cmd_pos"
+  ros_type_name: "std_msgs/msg/Float64"
+  gz_type_name: "gz.msgs.Double"
+  direction: ROS_TO_GZ
